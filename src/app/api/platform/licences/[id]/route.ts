@@ -1,0 +1,44 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { HttpError, audit, platformApi } from "@/lib/auth";
+import { validateLicence } from "@/lib/provision";
+
+type Ctx = { params: Promise<{ id: string }> };
+const T = schema.tenants;
+
+async function load(params: Ctx["params"]) {
+  const id = Number((await params).id);
+  const [t] = Number.isInteger(id) ? await db.select().from(T).where(eq(T.id, id)) : [];
+  if (!t) throw new HttpError(404, "Licence not found");
+  return t;
+}
+
+export const PATCH = platformApi<Ctx>(async (req, admin, { params }) => {
+  const t = await load(params);
+  const b = await req.json();
+  const next = {
+    name: String(b.name ?? t.name).trim(), country: String(b.country ?? t.country), plan: String(b.plan ?? t.plan),
+    maxUsers: b.maxUsers === undefined ? t.maxUsers : Number(b.maxUsers), validUntil: String(b.validUntil ?? t.validUntil),
+    status: b.status === "suspended" ? "suspended" : b.status === "active" ? "active" : t.status,
+    notes: b.notes === undefined ? t.notes : String(b.notes).trim() || null,
+  };
+  validateLicence(next, false);
+  await db.update(T).set(next).where(eq(T.id, t.id));
+  const changes = (Object.keys(next) as (keyof typeof next)[]).filter((k) => String(next[k] ?? "") !== String(t[k] ?? ""));
+  if (changes.length) {
+    const label = next.status !== t.status ? (next.status === "suspended" ? "Suspended licence" : "Re-activated licence") : "Updated licence";
+    await audit(admin.name, label, t.id, changes.map((k) => `${k}: ${t[k] ?? "—"} → ${next[k] ?? "—"}`).join("; "));
+  }
+  return NextResponse.json({ ok: true });
+});
+
+/** Deletes the company and ALL its data. Requires the exact company name. */
+export const DELETE = platformApi<Ctx>(async (req, admin, { params }) => {
+  const t = await load(params);
+  const { confirm } = await req.json().catch(() => ({}));
+  if (confirm !== t.name) throw new HttpError(400, "Type the company name exactly to delete it.");
+  await db.delete(T).where(eq(T.id, t.id));
+  await audit(admin.name, "Deleted licence and all its data", null, `${t.name} (${t.licenceKey})`);
+  return NextResponse.json({ ok: true });
+});

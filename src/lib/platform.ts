@@ -1,0 +1,100 @@
+// Platform console queries. Run inside asSystem (database owner login), so they see every company.
+import fs from "node:fs";
+import path from "node:path";
+import { desc, eq, sql } from "drizzle-orm";
+import { db, schema, withTenant } from "@/db";
+import { licenceState } from "./licence";
+import { SECRET_FIELDS } from "./settings";
+
+export type LicenceRow = Awaited<ReturnType<typeof listLicences>>[number];
+
+export async function listLicences() {
+  const res = await db.execute<{
+    id: number; users: number; members: number; leads: number; leads30: number; active30: number;
+    owner_name: string | null; owner_email: string | null; last_name: string | null; last_at: string | null;
+  }>(sql`
+    SELECT t.id,
+      (SELECT count(*)::int FROM zentra_team_members m WHERE m.tenant_id = t.id AND m.can_login) AS users,
+      (SELECT count(*)::int FROM zentra_team_members m WHERE m.tenant_id = t.id) AS members,
+      (SELECT count(*)::int FROM zentra_contacts c WHERE c.tenant_id = t.id) AS leads,
+      (SELECT count(*)::int FROM zentra_contacts c WHERE c.tenant_id = t.id AND c.created_at > now() - interval '30 days') AS leads30,
+      (SELECT count(*)::int FROM zentra_team_members m WHERE m.tenant_id = t.id AND m.last_login_at > now() - interval '30 days') AS active30,
+      o.name AS owner_name, o.email AS owner_email, l.name AS last_name, l.last_login_at AS last_at
+    FROM zentra_tenants t
+    LEFT JOIN LATERAL (SELECT name, email FROM zentra_team_members m WHERE m.tenant_id = t.id AND m.role = 'owner' AND m.can_login ORDER BY created_at LIMIT 1) o ON true
+    LEFT JOIN LATERAL (SELECT name, last_login_at FROM zentra_team_members m WHERE m.tenant_id = t.id AND m.last_login_at IS NOT NULL ORDER BY last_login_at DESC LIMIT 1) l ON true
+  `);
+  const extra = new Map(res.rows.map((r) => [r.id, r]));
+  const tenants = await db.select().from(schema.tenants).orderBy(schema.tenants.name);
+  return tenants.map((t) => {
+    const x = extra.get(t.id)!;
+    return {
+      id: t.id, name: t.name, licenceKey: t.licenceKey, country: t.country, plan: t.plan, maxUsers: t.maxUsers,
+      validUntil: t.validUntil, createdAt: t.createdAt.toISOString(),
+      ...licenceState(t),
+      users: x.users, members: x.members, leads: x.leads, leads30: x.leads30, active30: x.active30,
+      owner: x.owner_email ? { name: x.owner_name!, email: x.owner_email } : null,
+      lastLogin: x.last_at ? { name: x.last_name!, at: new Date(x.last_at).toISOString() } : null,
+    };
+  });
+}
+
+export async function getLicence(id: number) {
+  const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
+  if (!t) return null;
+  const M = schema.teamMembers;
+  const people = await db.select({ id: M.id, name: M.name, email: M.email, role: M.role, canLogin: M.canLogin, active: M.active, lastLoginAt: M.lastLoginAt, createdAt: M.createdAt })
+    .from(M).where(eq(M.tenantId, id)).orderBy(M.createdAt);
+  const audit = await db.select().from(schema.auditLog).where(eq(schema.auditLog.tenantId, id)).orderBy(desc(schema.auditLog.at)).limit(25);
+  const [row] = (await listLicences()).filter((l) => l.id === id);
+  return { tenant: t, row, people, audit };
+}
+
+/** Everything one company has, as JSON. Read through that company's own restricted context. */
+export async function exportCompany(t: { id: number; name: string; publicId: string }) {
+  return withTenant(t.id, async () => {
+    const [settings] = await db.select().from(schema.settings);
+    const safeSettings: Record<string, unknown> = { ...settings };
+    for (const k of SECRET_FIELDS) if (safeSettings[k]) safeSettings[k] = "(hidden)";
+    const M = schema.teamMembers;
+    return {
+      exportedAt: new Date().toISOString(),
+      company: t.name,
+      settings: safeSettings,
+      team: await db.select({ id: M.id, name: M.name, email: M.email, role: M.role, canLogin: M.canLogin, active: M.active, createdAt: M.createdAt }).from(M),
+      contacts: await db.select().from(schema.contacts),
+      notes: await db.select().from(schema.notes),
+      activities: await db.select().from(schema.activities),
+      emailTemplates: await db.select().from(schema.emailTemplates),
+      emailLog: await db.select().from(schema.emailLogs),
+      adPlatformSync: await db.select().from(schema.syncEvents),
+      webhookLog: await db.select().from(schema.webhookLogs),
+    };
+  }, { publicId: t.publicId, name: t.name });
+}
+
+// ------------------------------------------------------------------ server backups
+export const backupDir = () => process.env.BACKUP_DIR || "/opt/zentra/backups";
+
+export function listBackups() {
+  const dir = backupDir();
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => /^[\w.-]+\.sql\.gz$/.test(f))
+      .map((f) => { const st = fs.statSync(path.join(dir, f)); return { name: f, size: st.size, at: st.mtime.toISOString() }; })
+      .sort((a, b) => b.at.localeCompare(a.at));
+  } catch {
+    return null; // folder missing (e.g. local development)
+  }
+}
+
+export function pgDumpPath() {
+  try {
+    const versions = fs.readdirSync("/usr/lib/postgresql").sort((a, b) => Number(b) - Number(a));
+    for (const v of versions) {
+      const p = `/usr/lib/postgresql/${v}/bin/pg_dump`;
+      if (fs.existsSync(p)) return p;
+    }
+  } catch {}
+  return "pg_dump";
+}

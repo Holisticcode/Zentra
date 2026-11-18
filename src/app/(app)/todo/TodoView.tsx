@@ -86,7 +86,7 @@ export function TodoView() {
           <Select aria-label="Whose list" value={who} onChange={(e) => setWho(e.target.value)} className="!w-52">
             <option value="me">My to-do list</option>
             {all && <option value="all">Everyone&apos;s</option>}
-            {all && ws.team.filter((m) => m.id !== ws.me.id && m.active !== false).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {all && ws.team.filter((m) => m.id !== ws.me.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </Select>
           <div className="flex rounded-lg border border-line bg-surface p-0.5">
             {([["table", "Table", Table2], ["calendar", "Calendar", CalendarDays]] as const).map(([k, l, I]) => (
@@ -99,7 +99,7 @@ export function TodoView() {
       <form onSubmit={(e) => { e.preventDefault(); add(); }} className="grid gap-2 rounded-2xl border border-line bg-surface p-3 lg:grid-cols-[2fr_1fr_160px_2fr_auto_auto] lg:items-center">
         <Input placeholder="What needs to be done?" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} aria-label="What needs to be done" />
         <Select aria-label="Pending with" value={draft.memberId} onChange={(e) => setDraft({ ...draft, memberId: e.target.value })}>
-          {ws.team.filter((m) => m.active !== false).map((m) => <option key={m.id} value={m.id}>{m.id === ws.me.id ? `${m.name} (me)` : m.name}</option>)}
+          {ws.team.map((m) => <option key={m.id} value={m.id}>{m.id === ws.me.id ? `${m.name} (me)` : m.name}</option>)}
         </Select>
         <Input type="date" aria-label="Due date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} />
         <Input placeholder="Remarks (optional)" value={draft.remarks} onChange={(e) => setDraft({ ...draft, remarks: e.target.value })} aria-label="Remarks" />
@@ -178,7 +178,7 @@ function Row({ r, member, patch, del }: { r: TodoRow; member: (id: string | null
       <td className="px-3 py-3">
         {canEdit ? (
           <Select aria-label="Pending with" value={r.memberIds[0]} onChange={(e) => patch(r, { memberId: e.target.value, memberIds: [e.target.value] })} className="!h-8 !w-44 text-[13px]">
-            {ws.team.filter((m) => m.active !== false || m.id === r.memberIds[0]).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {ws.team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </Select>
         ) : (
           <span className="flex flex-wrap items-center gap-1.5">{people.map((m) => <span key={m.name} className="inline-flex items-center gap-1"><Avatar name={m.name} color={m.color} size={20} />{m.name}</span>)}</span>

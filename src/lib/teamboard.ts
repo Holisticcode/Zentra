@@ -12,7 +12,7 @@ export async function teamBoard(me: Me) {
   const weekEnd = new Date(Date.parse(weekStart + "T00:00:00Z") + 7 * 86400000).toISOString().slice(0, 10);
   // Everyone in the company who can sign in, plus anyone without sign-in who still has open tasks.
   const withTasks = new Set((await db.select({ id: TA.memberId }).from(TA).innerJoin(T, eq(T.id, TA.taskId)).where(sql`${T.status} not in ('done','closed')`)).map((r) => r.id));
-  const people = (await db.select().from(M).where(eq(M.active, true)).orderBy(M.name)).filter((p) => p.canLogin || withTasks.has(p.id));
+  const people = (await db.select().from(M).orderBy(M.name)).filter((p) => p.canLogin || withTasks.has(p.id));
   void me; void can;
   const ids = people.map((p) => p.id);
   if (!ids.length) return { people: [], weekStart };

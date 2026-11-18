@@ -18,7 +18,7 @@ function people(me: Me, who?: string | null) {
 }
 
 export async function reportPeople(me: Me) {
-  const list = await db.select({ id: M.id, name: M.name, color: M.color, canLogin: M.canLogin }).from(M).where(eq(M.active, true)).orderBy(M.name);
+  const list = await db.select({ id: M.id, name: M.name, color: M.color, canLogin: M.canLogin }).from(M).orderBy(M.name);
   return can(me, "reports", 2) ? list : list.filter((m) => m.id === me.id);
 }
 

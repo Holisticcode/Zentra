@@ -486,7 +486,7 @@ const EmptyTasks = () => <p className="rounded-2xl border border-dashed border-l
 /** Assignees: a dropdown with a checkbox for each person; pick as many as you like. */
 function AssigneePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const ws = useWorkspace();
-  const people = ws.team.filter((m) => m.active !== false || value.includes(m.id));
+  const people = ws.team;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);

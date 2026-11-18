@@ -211,7 +211,7 @@ function ProjectModal({ p, onClose, onSaved }: { p: Partial<Project>; onClose: (
         <div>
           <Label hint="they get this project's reminders and client approvals">Team on this project</Label>
           <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
-            {ws.team.filter((m) => m.active !== false).map((m) => {
+            {ws.team.map((m) => {
               const on = ids.includes(m.id);
               return (
                 <button type="button" key={m.id} onClick={() => setF({ ...f, memberIds: on ? ids.filter((x) => x !== m.id) : [...ids, m.id] })}

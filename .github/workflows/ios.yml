@@ -5,11 +5,10 @@
 # Run it when ios/ changes, or by hand from the Actions tab ("Run workflow").
 #
 # Repository settings → Secrets and variables → Actions:
-#   Variables: ZENTRA_URL     your live address, e.g. https://leads.yourdomain.com   (required)
-#              IOS_BUNDLE_ID  e.g. com.holisticgroup.zentra                           (optional)
-#   Secrets:   APPLE_TEAM_ID  10-character Team ID from developer.apple.com → Membership
-#              ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (Admin or App Manager);
+#   Secrets:   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (Admin role);
 #              ASC_KEY_P8 is the full text of the .p8 file.
+#   Already set in the file: address https://zentra.holisticgroup.com.au, Team C3FKT6K4KL,
+#   bundle ID com.holisticgroup.zentra (override with variables ZENTRA_URL / IOS_BUNDLE_ID, secret APPLE_TEAM_ID).
 # Without the secrets, the workflow only checks that the app compiles.
 name: iOS app
 
@@ -30,9 +29,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      ZENTRA_URL: ${{ vars.ZENTRA_URL || 'https://leads.example.com' }}
+      ZENTRA_URL: ${{ vars.ZENTRA_URL || 'https://zentra.holisticgroup.com.au' }}
       BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.holisticgroup.zentra' }}
-      CAN_SIGN: ${{ secrets.APPLE_TEAM_ID != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
+      CAN_SIGN: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,12 +61,11 @@ jobs:
         if: env.CAN_SIGN == 'true' && github.event_name != 'pull_request'
         working-directory: ios
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || 'C3FKT6K4KL' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          if [ "$ZENTRA_URL" = "https://leads.example.com" ]; then echo "::error::Set the ZENTRA_URL repository variable first"; exit 1; fi
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")

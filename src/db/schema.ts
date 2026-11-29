@@ -30,6 +30,9 @@ export const tenants = pgTable("tenants", {
   maxUsers: integer("max_users").notNull().default(5),
   validUntil: date("valid_until", { mode: "string" }).notNull(),
   status: text("status").notNull().default("active"), // active | suspended
+  pausedFrom: date("paused_from", { mode: "string" }),
+  pausedUntil: date("paused_until", { mode: "string" }), // resumes on this day
+  pauseReason: text("pause_reason"),
   notes: text("notes"),
   publicId: text("public_id").notNull().unique(),
   webhookToken: text("webhook_token").notNull().unique(),
@@ -54,6 +57,7 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  passwordEnc: text("password_enc"), // encrypted copy, so platform admins can show it
   sessionVersion: integer("session_version").notNull().default(1),
   lastTenantId: integer("last_tenant_id"),
   lastLoginAt: ts("last_login_at"),

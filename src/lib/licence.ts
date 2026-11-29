@@ -13,10 +13,20 @@ export function daysLeft(validUntil: string) {
 
 export type LicenceStatus = "active" | "expiring" | "expired" | "suspended";
 
-export function licenceState(t: { status: string; validUntil: string }) {
+type LicenceLike = { status: string; validUntil: string; pausedFrom: string | null; pausedUntil: string | null };
+
+/** Paused today: suspended outright, or inside a pause window (from <= today < until). */
+export function isPaused(t: LicenceLike, today = todayISO()) {
+  if (t.status === "suspended") return true;
+  return !!t.pausedFrom && t.pausedFrom <= today && (!t.pausedUntil || today < t.pausedUntil);
+}
+
+export function licenceState(t: LicenceLike) {
   const left = daysLeft(t.validUntil);
-  const status: LicenceStatus = t.status === "suspended" ? "suspended" : left < 0 ? "expired" : left <= 30 ? "expiring" : "active";
-  return { status, daysLeft: left, blocked: status === "suspended" || status === "expired" };
+  const status: LicenceStatus = isPaused(t) ? "suspended" : left < 0 ? "expired" : left <= 30 ? "expiring" : "active";
+  const today = todayISO();
+  const pauseScheduled = !!t.pausedFrom && t.pausedFrom > today;
+  return { status, daysLeft: left, blocked: status === "suspended" || status === "expired", pauseScheduled };
 }
 
 export function addMonths(iso: string, months: number) {

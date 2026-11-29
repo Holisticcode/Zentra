@@ -22,7 +22,7 @@ export type Me = {
   perms: Perms;
   departmentId: string | null;
   support: { adminId: string; adminName: string } | null;
-  tenant: { id: number; name: string; validUntil: string; status: string; maxUsers: number; publicId: string; webhookToken: string; plan: string; country: string };
+  tenant: { id: number; name: string; validUntil: string; status: string; pausedFrom: string | null; pausedUntil: string | null; maxUsers: number; publicId: string; webhookToken: string; plan: string; country: string };
 };
 export type PlatformMe = { id: string; name: string; email: string };
 
@@ -59,7 +59,7 @@ export async function getMe(): Promise<Me | null> {
   return asSystem(async () => {
     const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, tok.tid));
     if (!t) return null;
-    const tenant = { id: t.id, name: t.name, validUntil: t.validUntil, status: t.status, maxUsers: t.maxUsers, publicId: t.publicId, webhookToken: t.webhookToken, plan: t.plan, country: t.country };
+    const tenant = { id: t.id, name: t.name, validUntil: t.validUntil, status: t.status, pausedFrom: t.pausedFrom, pausedUntil: t.pausedUntil, maxUsers: t.maxUsers, publicId: t.publicId, webhookToken: t.webhookToken, plan: t.plan, country: t.country };
 
     if (tok.imp) {
       const [a] = await db.select().from(schema.platformAdmins).where(eq(schema.platformAdmins.id, tok.imp));
@@ -86,7 +86,7 @@ export async function getMe(): Promise<Me | null> {
 /** Companies a sign-in belongs to (runs in platform context). */
 export async function companiesOf(userId: string): Promise<Company[]> {
   const M = schema.teamMembers, T = schema.tenants, R = schema.roles;
-  const rows = await db.select({ id: T.id, name: T.name, status: T.status, validUntil: T.validUntil, role: M.role, roleName: R.name })
+  const rows = await db.select({ id: T.id, name: T.name, status: T.status, validUntil: T.validUntil, pausedFrom: T.pausedFrom, pausedUntil: T.pausedUntil, role: M.role, roleName: R.name })
     .from(M).innerJoin(T, eq(T.id, M.tenantId)).leftJoin(R, eq(R.id, M.roleId))
     .where(and(eq(M.userId, userId), eq(M.canLogin, true))).orderBy(T.name);
   return rows.map((r) => ({ id: r.id, name: r.name, role: r.role === "owner" ? "Owner" : r.roleName ?? "Member", blocked: licenceState(r).blocked }));

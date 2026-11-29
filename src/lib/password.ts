@@ -33,6 +33,14 @@ export function passwordProblem(pw: unknown) {
   return null;
 }
 
+/** Passwords a platform admin types for someone (e.g. "Welcome 123"): short and easy is allowed. */
+export function adminPasswordProblem(pw: unknown) {
+  if (typeof pw !== "string" || pw.trim().length < 6) return "Use at least 6 characters.";
+  if (pw.length > 200) return "That password is too long.";
+  if (pw !== pw.trim()) return "Remove the space at the start or end.";
+  return null;
+}
+
 export function randomToken(bytes = 24) {
   return crypto.randomBytes(bytes).toString("hex");
 }

@@ -24,7 +24,7 @@ export const STATUS = {
   active: { label: "Active", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", soft: "bg-emerald-500/10" },
   expiring: { label: "Expiring", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", soft: "bg-amber-500/10" },
   expired: { label: "Expired", dot: "bg-rose-500", text: "text-rose-700 dark:text-rose-400", soft: "bg-rose-500/10" },
-  suspended: { label: "Suspended", dot: "bg-slate-400", text: "text-slate-600 dark:text-slate-400", soft: "bg-slate-500/10" },
+  suspended: { label: "Paused", dot: "bg-slate-400", text: "text-slate-600 dark:text-slate-400", soft: "bg-slate-500/10" },
 } as const;
 export type StatusKey = keyof typeof STATUS;
 

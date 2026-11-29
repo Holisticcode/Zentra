@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { HttpError, audit, platformApi } from "@/lib/auth";
 import { validateLicence } from "@/lib/provision";
+import { todayISO } from "@/lib/licence";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Ctx = { params: Promise<{ id: string }> };
 const T = schema.tenants;
@@ -17,6 +20,25 @@ async function load(params: Ctx["params"]) {
 export const PATCH = platformApi<Ctx>(async (req, admin, { params }) => {
   const t = await load(params);
   const b = await req.json();
+
+  // Pause from a date (today or later), optionally resuming on a later date.
+  if (b.pause) {
+    const from = String(b.pause.from ?? ""), until = b.pause.until ? String(b.pause.until) : null;
+    const reason = String(b.pause.reason ?? "").trim() || null;
+    if (!DAY.test(from)) throw new HttpError(400, "Pick the date the pause starts.");
+    if (from < todayISO()) throw new HttpError(400, "The pause can start today or later.");
+    if (until && (!DAY.test(until) || until <= from)) throw new HttpError(400, "The resume date must be after the pause starts.");
+    await db.update(T).set({ pausedFrom: from, pausedUntil: until, pauseReason: reason, status: "active" }).where(eq(T.id, t.id));
+    await audit(admin.name, from === todayISO() ? "Paused licence" : "Scheduled a pause", t.id,
+      `from ${from}${until ? `, resumes ${until}` : " until resumed"}${reason ? ` · ${reason}` : ""}`);
+    return NextResponse.json({ ok: true });
+  }
+  if (b.resume) {
+    await db.update(T).set({ pausedFrom: null, pausedUntil: null, pauseReason: null, status: "active" }).where(eq(T.id, t.id));
+    await audit(admin.name, t.pausedFrom && t.pausedFrom > todayISO() ? "Cancelled scheduled pause" : "Resumed licence", t.id);
+    return NextResponse.json({ ok: true });
+  }
+
   const next = {
     name: String(b.name ?? t.name).trim(), country: String(b.country ?? t.country), plan: String(b.plan ?? t.plan),
     maxUsers: b.maxUsers === undefined ? t.maxUsers : Number(b.maxUsers), validUntil: String(b.validUntil ?? t.validUntil),

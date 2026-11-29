@@ -2,23 +2,24 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { KeyRound, LifeBuoy, Plus, Search } from "lucide-react";
-import { Button, Input, Label, Modal, Select, api, cx, useToast } from "@/components/ui";
+import { Plus, Search } from "lucide-react";
+import { Button, Input, Label, Modal, Select, api, cx } from "@/components/ui";
 import { OneTimeSecret } from "@/components/OneTimeSecret";
 import type { LicenceRow } from "@/lib/platform";
 import { PageTitle, PillButton, STATUS, StatCard, ago, fmtDay, validity, type StatusKey } from "../kit";
+import { LicenceIcons, PLANS, PasswordCell, pauseText } from "./LicenceActions";
 
-export const PLANS: Record<string, number> = { Starter: 5, Growth: 15, Pro: 40, Custom: 10 };
+export { PLANS };
+
 type Filter = "all" | StatusKey;
 type Secret = { title: string; who: string; email: string | null; password: string };
 
-export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceRow[]; countries: string[]; defaultUntil: string }) {
+export function LicencesView({ rows, countries, defaultUntil, today }: { rows: LicenceRow[]; countries: string[]; defaultUntil: string; today: string }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<Secret | null>(null);
   const router = useRouter();
-  const toast = useToast();
 
   const stats = useMemo(() => {
     const live = rows.filter((r) => r.status === "active" || r.status === "expiring");
@@ -40,11 +41,6 @@ export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceR
   });
   const toggle = (f: Filter) => setFilter((cur) => (cur === f ? "all" : f));
 
-  const resetOwner = (r: LicenceRow) => router.push(`/platform/licences/${r.id}#people`);
-  const support = async (r: LicenceRow) => {
-    try { await api(`/api/platform/licences/${r.id}/support`, { method: "POST" }); window.location.href = "/home"; }
-    catch (e) { toast((e as Error).message, "error"); }
-  };
 
   return (
     <div className="flex flex-col gap-7">
@@ -72,14 +68,14 @@ export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceR
           <option value="active">Active</option>
           <option value="expiring">Expiring in 30 days</option>
           <option value="expired">Expired</option>
-          <option value="suspended">Suspended</option>
+          <option value="suspended">Paused</option>
         </select>
         {(q || filter !== "all") && <span className="text-sm text-ink-2">{shown.length} of {rows.length}</span>}
       </div>
 
       <div className="overflow-hidden rounded-[26px] border border-line bg-surface shadow-[0_1px_2px_rgb(23_32_51/0.04)]">
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-left">
+          <table className="w-full min-w-[1240px] text-left">
             <thead>
               <tr className="bg-[#EEF3F6] text-[13px] font-semibold uppercase tracking-[0.06em] text-[#4A6A7C] dark:bg-surface-2 dark:text-ink-2">
                 <th className="py-4 pl-6 pr-3">Licence</th>
@@ -89,12 +85,12 @@ export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceR
                 <th className="px-3">Users</th>
                 <th className="px-3">Leads</th>
                 <th className="px-3">Valid until</th>
-                <th className="py-4 pl-3 pr-6"><span className="sr-only">Actions</span></th>
+                <th className="sticky right-0 bg-[#EEF3F6] py-4 pl-3 pr-6 dark:bg-surface-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {shown.map((r) => (
-                <tr key={r.id} className="align-middle text-[15px] hover:bg-surface-2/60">
+                <tr key={r.id} className="group/row align-middle text-[15px] hover:bg-surface-2/60">
                   <td className="py-5 pl-6 pr-3">
                     <Link href={`/platform/licences/${r.id}`} className="group block">
                       <span className="flex items-center gap-2.5">
@@ -106,36 +102,32 @@ export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceR
                     </Link>
                   </td>
                   <td className="px-3">
-                    {r.owner ? (<><span className="block">{r.owner.email}</span><span className="block text-[14px] text-ink-2">{r.owner.name}</span></>)
+                    {r.owner ? (<><span className="block max-w-[260px] truncate" title={r.owner.email}>{r.owner.email}</span><span className="block text-[14px] text-ink-2">{r.owner.name}</span></>)
                       : <Link href={`/platform/licences/${r.id}#people`} className="text-[14px] font-medium text-[#5B47E0] hover:underline">Add owner login</Link>}
                   </td>
                   <td className="px-3">
-                    {r.owner ? (
-                      <button onClick={() => resetOwner(r)} className="inline-flex items-center gap-2 text-ink-2 hover:text-ink" title="Passwords are stored encrypted and can't be shown. Open the licence to issue a new one.">
-                        <span className="tracking-[0.2em]">••••••••</span><KeyRound size={16} />
-                      </button>
-                    ) : <span className="font-mono text-[13px] text-ink-3">not set</span>}
+                    {r.owner ? <PasswordCell tenantId={r.id} person={r.owner} /> : <span className="font-mono text-[13px] text-ink-3">not set</span>}
                   </td>
-                  <td className="px-3">
+                  <td className="whitespace-nowrap px-3">
                     <span className="block">{ago(r.lastLogin?.at)}</span>
-                    {r.lastLogin && <span className="block text-[14px] text-ink-2">{r.lastLogin.name} · {r.active30} active in 30 d</span>}
+                    {r.lastLogin && <span className="block max-w-[190px] truncate text-[14px] text-ink-2" title={`${r.lastLogin.name} · ${r.active30} active in the last 30 days`}>{r.lastLogin.name} · {r.active30} active in 30 d</span>}
                   </td>
-                  <td className="px-3 tnum"><span className={cx(r.users >= r.maxUsers && "font-semibold text-amber-600")}>{r.users} / {r.maxUsers}</span></td>
-                  <td className="px-3 tnum">
+                  <td className="whitespace-nowrap px-3 tnum"><span className={cx(r.users >= r.maxUsers && "font-semibold text-amber-600")}>{r.users} / {r.maxUsers}</span></td>
+                  <td className="whitespace-nowrap px-3 tnum">
                     <span className="block">{r.leads.toLocaleString("en-AU")}</span>
                     <span className="block text-[14px] text-ink-2">+{r.leads30} in 30 d</span>
                   </td>
                   <td className="px-3">
                     <span className="block whitespace-nowrap">{fmtDay(r.validUntil)}</span>
                     <span className={cx("block text-[14px]", r.status === "active" ? "text-ink-2" : STATUS[r.status].text)}>
-                      {r.status === "suspended" ? "Suspended" : validity(r.daysLeft)}
+                      {r.status === "suspended" ? pauseText(r) : validity(r.daysLeft)}
                     </span>
+                    {r.pauseScheduled && <span className="block text-[13px] font-medium text-amber-700 dark:text-amber-400">{pauseText(r)}</span>}
                   </td>
-                  <td className="py-5 pl-3 pr-6">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Link href={`/platform/licences/${r.id}`} className="rounded-full bg-[#3E6A8A] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#335b77]">Open</Link>
-                      <button onClick={() => support(r)} title="Open their workspace as support" aria-label={`Open ${r.name}'s workspace as support`}
-                        className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink"><LifeBuoy size={18} /></button>
+                  <td className="sticky right-0 bg-surface py-5 pl-3 pr-6 shadow-[-12px_0_12px_-12px_rgb(23_32_51/0.18)] group-hover/row:bg-surface-2">
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Link href={`/platform/licences/${r.id}`} className="mr-1 rounded-full bg-[#3E6A8A] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#335b77]">Open</Link>
+                      <LicenceIcons row={r} countries={countries} today={today} />
                     </div>
                   </td>
                 </tr>
@@ -156,7 +148,7 @@ export function LicencesView({ rows, countries, defaultUntil }: { rows: LicenceR
           if (r.password) setSecret({ title: `${name} is ready`, who: ownerName, email: r.ownerEmail, password: r.password });
           else alert(`${name} is ready. ${r.ownerEmail} already signs in to Zentra, so they use their current password and can switch to ${name} from the company menu.`);
         }} />
-      {secret && <OneTimeSecret open onClose={() => setSecret(null)} title={secret.title} who={secret.who} email={secret.email} password={secret.password} signInUrl={`${window.location.origin}/login`} />}
+      {secret && <OneTimeSecret open onClose={() => setSecret(null)} title={secret.title} who={secret.who} email={secret.email} password={secret.password} signInUrl={`${window.location.origin}/login`} note="You can see it again any time with the eye button in the Password column." />}
     </div>
   );
 }
@@ -167,7 +159,7 @@ function NewLicenceModal({ open, onClose, onCreated, countries, defaultUntil }: 
   open: boolean; onClose: () => void; countries: string[]; defaultUntil: string;
   onCreated: (r: { password: string | null; ownerEmail: string }, name: string, ownerName: string) => void;
 }) {
-  const blank = { name: "", country: "Australia", plan: "Starter", maxUsers: 5, validUntil: defaultUntil, ownerName: "", ownerEmail: "", notes: "" };
+  const blank = { name: "", country: "Australia", plan: "Starter", maxUsers: 5, validUntil: defaultUntil, ownerName: "", ownerEmail: "", ownerPassword: "", notes: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -201,6 +193,9 @@ function NewLicenceModal({ open, onClose, onCreated, countries, defaultUntil }: 
         <div className="sm:col-span-2 mt-1 border-t border-line pt-4 text-[13px] font-semibold">Company owner — their first login</div>
         <div><Label>Owner name</Label><Input value={f.ownerName} onChange={(e) => set("ownerName", e.target.value)} /></div>
         <div><Label>Owner sign-in email</Label><Input type="email" value={f.ownerEmail} onChange={(e) => set("ownerEmail", e.target.value)} /></div>
+        <div className="sm:col-span-2"><Label hint="Leave empty and Zentra makes one">Starting password</Label>
+          <Input value={f.ownerPassword} onChange={(e) => set("ownerPassword", e.target.value)} placeholder="e.g. Welcome 123" autoComplete="off" spellCheck={false} className="font-mono" />
+          <p className="mt-1 text-xs text-ink-3">At least 6 characters. If this email already signs in to Zentra, they keep their current password.</p></div>
         <div className="sm:col-span-2"><Label hint="Only platform admins see this">Notes</Label><Input value={f.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Billing contact, invoice number…" /></div>
         {error && <p className="text-sm text-danger sm:col-span-2">{error}</p>}
         <button hidden />

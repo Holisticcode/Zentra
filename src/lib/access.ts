@@ -13,7 +13,7 @@ type Managed = { id: number; name: string; isOwner: boolean; maxUsers: number };
 
 /** Companies where `userId` may manage employees (owner, or a role with Employees at full access). */
 async function managedBy(userId: string): Promise<Managed[]> {
-  const rows = await asSystem(() => db.select({ id: T.id, name: T.name, status: T.status, validUntil: T.validUntil, maxUsers: T.maxUsers, role: M.role, perms: R.permissions })
+  const rows = await asSystem(() => db.select({ id: T.id, name: T.name, status: T.status, validUntil: T.validUntil, pausedFrom: T.pausedFrom, pausedUntil: T.pausedUntil, maxUsers: T.maxUsers, role: M.role, perms: R.permissions })
     .from(M).innerJoin(T, eq(T.id, M.tenantId)).leftJoin(R, eq(R.id, M.roleId))
     .where(and(eq(M.userId, userId), eq(M.canLogin, true))).orderBy(T.name));
   return rows

@@ -2,12 +2,14 @@ import { eq } from "drizzle-orm";
 import { asSystem, db, schema, withTenant } from "@/db";
 import { HttpError } from "./errors";
 import { seedCompanyDefaults } from "./defaults";
-import { licenceKey, randomToken } from "./password";
+import { adminPasswordProblem, licenceKey, randomToken } from "./password";
 import { findOrCreateUser, userByEmail } from "./identity";
 
 export type NewLicence = {
   name: string; country: string; plan: string; maxUsers: number; validUntil: string; notes?: string | null;
   ownerName: string; ownerEmail: string;
+  /** Starting password typed by the platform admin; generated when empty. */
+  ownerPassword?: string | null;
 };
 
 /** True if this email already has a Zentra sign-in (it will be linked rather than duplicated). */
@@ -22,6 +24,7 @@ export function validateLicence(b: Partial<NewLicence>, needOwner: boolean) {
   if (needOwner) {
     if (!b.ownerName?.trim()) throw new HttpError(400, "Add the owner's name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.ownerEmail?.trim() ?? "")) throw new HttpError(400, "Add the owner's sign-in email.");
+    if (b.ownerPassword) { const p = adminPasswordProblem(b.ownerPassword); if (p) throw new HttpError(400, `Starting password: ${p}`); }
   }
 }
 
@@ -42,7 +45,7 @@ export async function createLicence(b: NewLicence, opts: { demo?: boolean } = {}
 
   let password: string | null = null;
   try {
-    const login = await findOrCreateUser(email, b.ownerName.trim());
+    const login = await findOrCreateUser(email, b.ownerName.trim(), b.ownerPassword || null);
     password = login.password;
     await withTenant(t.id, async () => {
       await seedCompanyDefaults(t.name, t.country);

@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Copy, Download, KeyRound, LifeBuoy, PauseCircle, PlayCircle, Plus } from "lucide-react";
-import { Button, Input, Label, Modal, Select, api, cx, useToast } from "@/components/ui";
+import { ArrowLeft, Copy, Download, LifeBuoy, PauseCircle, PlayCircle, Plus } from "lucide-react";
+import { Button, Input, Label, Modal, Select, api, useToast } from "@/components/ui";
 import { OneTimeSecret } from "@/components/OneTimeSecret";
 import type { getLicence } from "@/lib/platform";
-import { PLANS } from "../../LicencesView";
+import { DeleteModal, PLANS, PasswordCell, PauseModal, pauseText } from "../../LicenceActions";
 import { Panel, StatusBadge, ago, fmtDay, validity } from "../../../kit";
 
 type Data = NonNullable<Awaited<ReturnType<typeof getLicence>>>;
@@ -18,7 +18,7 @@ function addMonths(iso: string, m: number) {
   return base.toISOString().slice(0, 10);
 }
 
-export function LicenceDetail({ data, countries, hooks }: { data: Data; countries: string[]; hooks: { meta: string; google: string } }) {
+export function LicenceDetail({ data, countries, hooks, today }: { data: Data; countries: string[]; hooks: { meta: string; google: string }; today: string }) {
   const { tenant: t, row, people, audit } = data;
   const router = useRouter();
   const toast = useToast();
@@ -27,6 +27,7 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
   const [secret, setSecret] = useState<Secret | null>(null);
   const [addOwner, setAddOwner] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const dirty = JSON.stringify(f) !== JSON.stringify({ name: t.name, country: t.country, plan: t.plan, maxUsers: t.maxUsers, validUntil: t.validUntil, notes: t.notes ?? "" });
 
   const patch = async (body: Record<string, unknown>, msg: string) => {
@@ -36,13 +37,6 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
     setBusy(false);
   };
   const extend = (m: number) => setF((x) => ({ ...x, validUntil: addMonths(x.validUntil, m) }));
-  const reset = async (p: Data["people"][number]) => {
-    if (!confirm(`Make a new password for ${p.name}? Their current password stops working for every company they sign in to, and they're signed out.`)) return;
-    try {
-      const r = await api<{ password: string }>(`/api/platform/licences/${t.id}/people/${p.id}`, { method: "POST" });
-      setSecret({ title: `New password for ${p.name}`, who: p.name, email: p.email, password: r.password }); router.refresh();
-    } catch (e) { toast((e as Error).message, "error"); }
-  };
   const support = async () => {
     try { await api(`/api/platform/licences/${t.id}/support`, { method: "POST" }); window.location.href = "/home"; }
     catch (e) { toast((e as Error).message, "error"); }
@@ -64,7 +58,7 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
             {t.licenceKey} <Copy size={14} />
           </button>
           <p className="mt-1 text-sm text-ink-2">
-            {t.country} · {t.plan} · created {fmtDay(t.createdAt)} · {row.status === "suspended" ? "suspended" : `${validity(row.daysLeft).toLowerCase()} (${fmtDay(t.validUntil)})`}
+            {t.country} · {t.plan} · created {fmtDay(t.createdAt)} · {row.status === "suspended" ? pauseText(row)?.toLowerCase() : `${validity(row.daysLeft).toLowerCase()} (${fmtDay(t.validUntil)})`}{row.pauseScheduled && ` · ${pauseText(row)?.toLowerCase()}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -108,11 +102,9 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
               <Button variant="primary" disabled={!dirty || busy}>Save licence</Button>
               {dirty && <Button type="button" variant="ghost" onClick={() => setF({ name: t.name, country: t.country, plan: t.plan, maxUsers: t.maxUsers, validUntil: t.validUntil, notes: t.notes ?? "" })}>Undo changes</Button>}
               <span className="ml-auto" />
-              {t.status === "suspended" ? (
-                <Button type="button" icon={<PlayCircle size={15} />} onClick={() => patch({ status: "active" }, "Licence re-activated")}>Re-activate</Button>
-              ) : (
-                <Button type="button" icon={<PauseCircle size={15} />} onClick={() => confirm(`Suspend ${t.name}? Their team is signed out and can't sign in until you re-activate. Leads from Meta and Google keep arriving.`) && patch({ status: "suspended" }, "Licence suspended")}>Suspend</Button>
-              )}
+              <Button type="button" icon={row.status === "suspended" ? <PlayCircle size={15} /> : <PauseCircle size={15} />} onClick={() => setPausing(true)}>
+                {row.status === "suspended" ? "Paused: resume…" : row.pauseScheduled ? "Pause scheduled…" : "Pause…"}
+              </Button>
             </div>
           </form>
         </Panel>
@@ -128,9 +120,7 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
                     {p.email || "No email"} · {!p.canLogin ? "lead owner only, no sign-in" : p.lastLoginAt ? `last signed in ${ago(p.lastLoginAt).toLowerCase()}` : "hasn't signed in yet"}
                   </p>
                 </div>
-                {p.canLogin && (
-                  <Button variant="ghost" size="sm" icon={<KeyRound size={14} />} onClick={() => reset(p)}>New password</Button>
-                )}
+                {p.canLogin && <PasswordCell tenantId={t.id} person={{ id: p.id, name: p.name, email: p.email, viewable: !!p.viewable }} />}
               </li>
             ))}
             {!people.length && <li className="px-5 py-8 text-center text-sm text-ink-2">No one yet. Add an owner login so the company can sign in.</li>}
@@ -178,17 +168,18 @@ export function LicenceDetail({ data, countries, hooks }: { data: Data; countrie
           if (r.password) setSecret({ title: "Owner login added", who: r.name, email: r.email, password: r.password });
           else alert(`${r.email} already signs in to Zentra. They're now an owner here too and keep their current password.`);
         }} />
-      <DeleteModal open={deleting} onClose={() => setDeleting(false)} name={t.name} id={t.id} />
-      {secret && <OneTimeSecret open onClose={() => setSecret(null)} title={secret.title} who={secret.who} email={secret.email} password={secret.password} signInUrl={`${window.location.origin}/login`} />}
+      <DeleteModal open={deleting} onClose={() => setDeleting(false)} name={t.name} id={t.id} afterDelete={() => router.push("/platform")} />
+      {pausing && <PauseModal open onClose={() => setPausing(false)} row={row} today={today} />}
+      {secret && <OneTimeSecret open onClose={() => setSecret(null)} title={secret.title} who={secret.who} email={secret.email} password={secret.password} signInUrl={`${window.location.origin}/login`} note="You can see it again any time with the eye button next to their name." />}
     </div>
   );
 }
 
 function AddOwnerModal({ open, onClose, onDone, tenantId }: { open: boolean; onClose: () => void; tenantId: number; onDone: (r: { name: string; email: string; password: string | null }) => void }) {
-  const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [pw, setPw] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true); setError("");
-    try { const r = await api<{ password: string | null; email: string }>(`/api/platform/licences/${tenantId}/people`, { method: "POST", json: { name, email } }); onDone({ name, email: r.email, password: r.password }); setName(""); setEmail(""); }
+    try { const r = await api<{ password: string | null; email: string }>(`/api/platform/licences/${tenantId}/people`, { method: "POST", json: { name, email, password: pw } }); onDone({ name, email: r.email, password: r.password }); setName(""); setEmail(""); setPw(""); }
     catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
@@ -199,25 +190,10 @@ function AddOwnerModal({ open, onClose, onDone, tenantId }: { open: boolean; onC
         <p className="text-sm text-ink-2">Owners can manage everything in the company&apos;s workspace, including its team and other owners.</p>
         <div><Label>Name</Label><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div><Label>Sign-in email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div><Label hint="Leave empty and Zentra makes one">Starting password</Label><Input value={pw} onChange={(e) => setPw(e.target.value)} placeholder="e.g. Welcome 123" autoComplete="off" spellCheck={false} className="font-mono" /></div>
         {error && <p className="text-sm text-danger">{error}</p>}
         <button hidden />
       </form>
-    </Modal>
-  );
-}
-
-function DeleteModal({ open, onClose, name, id }: { open: boolean; onClose: () => void; name: string; id: number }) {
-  const [typed, setTyped] = useState(""); const [error, setError] = useState(""); const router = useRouter();
-  const del = async () => {
-    try { await api(`/api/platform/licences/${id}`, { method: "DELETE", json: { confirm: typed } }); router.push("/platform"); router.refresh(); }
-    catch (e) { setError((e as Error).message); }
-  };
-  return (
-    <Modal open={open} onClose={onClose} title={`Delete ${name}?`} width={440}
-      footer={<><Button onClick={onClose}>Keep it</Button><Button className={cx("!bg-rose-600 !text-white", typed !== name && "opacity-50")} disabled={typed !== name} onClick={del}>Delete everything</Button></>}>
-      <p className="text-sm text-ink-2">Every lead, note, email, login and setting for this company is removed. Type <strong className="text-ink">{name}</strong> to confirm.</p>
-      <Input className="mt-3" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Company name" />
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </Modal>
   );
 }

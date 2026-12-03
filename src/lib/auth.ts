@@ -51,10 +51,22 @@ export async function setPlatformCookie(res: NextResponse, tok: Omit<PlatformTok
   });
 }
 
+// ------------------------------------------------------------------ the phone app
+// The Zentra app for iOS and Android signs in with the same signed session, sent as "Authorization: Bearer <token>"
+// instead of a cookie. Everything else (company, role, licence, signed-out-everywhere) is checked the same way.
+export const APP_TTL = 90 * DAY;
+async function appToken() {
+  const h = (await headers()).get("authorization") ?? "";
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : undefined;
+}
+/** A session token for the app (same contents as the cookie), returned to it in JSON. */
+export const appSession = (tok: Omit<UserToken, "t" | "exp">) => signToken({ t: "u", ...tok, exp: Math.floor(Date.now() / 1000) + APP_TTL });
+export const isApp = (req: NextRequest) => req.headers.get("x-zentra-app") === "1";
+
 // ------------------------------------------------------------------ who is signed in
 /** Company user from the session cookie, checked against the database on every request. */
 export async function getMe(): Promise<Me | null> {
-  const tok = await readToken<UserToken>((await cookies()).get(USER_COOKIE)?.value, "u");
+  const tok = await readToken<UserToken>((await cookies()).get(USER_COOKIE)?.value ?? (await appToken()), "u");
   if (!tok) return null;
   return asSystem(async () => {
     const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, tok.tid));

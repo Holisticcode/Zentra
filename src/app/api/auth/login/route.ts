@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { asSystem, db, schema } from "@/db";
-import { clearFailures, clientIp, companiesOf, recordFailure, setUserCookie, throttle } from "@/lib/auth";
+import { appSession, clearFailures, clientIp, companiesOf, isApp, recordFailure, setUserCookie, throttle } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { licenceState } from "@/lib/licence";
 
@@ -38,7 +38,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
   clearFailures(key);
+  const tok = { tid: result.tenantId, uid: result.user.id, v: result.user.sessionVersion };
+  // The phone app keeps the session itself (in the device's secure storage) instead of a cookie.
+  if (isApp(req)) return NextResponse.json({ ok: true, token: await appSession(tok) });
   const res = NextResponse.json({ ok: true });
-  await setUserCookie(res, { tid: result.tenantId, uid: result.user.id, v: result.user.sessionVersion });
+  await setUserCookie(res, tok);
   return res;
 }

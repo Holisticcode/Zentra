@@ -89,6 +89,12 @@ Create one OAuth client in Google Cloud (Web application) with redirect URI `htt
 - **Sharing** (the share button on Issues, for the project's owner): enter an email that signs in to Zentra (any company) or Taskboard. They get a notification and a request at the top of their Issues page; once they accept, that one project appears under *Shared with you*. They can raise issues, move them along up to Resolved, add team remarks and comments — not edit the owner's description or remarks, assign, delete, or mark Completed. The owner confirms with Completed or Sign off. Stopping sharing ends their access at once. Nothing else of the company is visible to them.
 - **Taskboard link** (optional): set the same `ISSUES_LINK_KEY` in both apps, and `TASKBOARD_URL` here (see the env table). Zentra and Taskboard then share project issues both ways. Neither app copies the other's data: the owner's app keeps the issues, and calls are signed and expire after 5 minutes.
 
+## Phone app (iPhone and Android)
+
+`mobile/` is the Zentra app for both phones, built from one codebase with Expo. It signs in with the same accounts and talks to this server: app sign-ins get a 90-day token kept in the phone's secure storage (`Authorization: Bearer`), and `/api/mobile/home` gives the Home tab its numbers in one call. Every other screen uses the same API routes as the website, so permissions and company separation are identical.
+
+Pushing changes under `mobile/` to `main` sends them to every installed app as an over-the-air update (GitHub workflow **Phone app**). Store builds and the one-time Apple / Google / Expo setup are in `mobile/README.md`. It replaces the iPhone-only website shell in `ios/`.
+
 ## Companies and backups
 
 - **Employees in several companies**: when you add or edit an employee with sign-in on, *Companies they can open* lists your other companies as checkboxes, each with the role they get there. They sign in once and switch companies from the company menu; each company's admin can change their role there later. A company's name can be changed in Config → Company (or by the platform admin), and it updates everywhere.

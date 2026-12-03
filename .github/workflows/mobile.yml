@@ -1,0 +1,76 @@
+# Zentra phone app (mobile/): one codebase for iPhone and Android.
+#
+# Every push to main that changes mobile/ sends the new screens to every installed app as an
+# over-the-air update (EAS Update): people get it the next time they open Zentra, on both phones,
+# with no store review. Changes to native settings (app.json version, new native libraries) need a
+# store build instead: run this workflow by hand from the Actions tab and pick "build".
+#
+# Repository settings → Secrets and variables → Actions → Secrets:
+#   EXPO_TOKEN   an access token from expo.dev (Account settings → Access tokens).
+# Store sign-in details (Apple and Google) live on expo.dev, set up once with `eas credentials`
+# and `eas submit` (see mobile/README.md). Without EXPO_TOKEN this workflow only checks the code.
+name: Phone app
+
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        options: [update, build, build-and-submit]
+        default: update
+      platform:
+        description: "Which phones (for builds)"
+        type: choice
+        options: [all, ios, android]
+        default: all
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Check the code
+        run: npx tsc --noEmit
+      - name: Check it bundles for both phones
+        run: npx expo export --platform ios --platform android --output-dir /tmp/bundle-check
+
+      - uses: expo/expo-github-action@v8
+        if: env.HAS_TOKEN == 'true' && github.event_name != 'pull_request'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Send the update to every installed app
+        if: env.HAS_TOKEN == 'true' && (github.event_name == 'push' || inputs.action == 'update')
+        run: eas update --channel production --message "${{ github.event.head_commit.message || 'Manual update' }}" --non-interactive
+
+      - name: Build for the stores
+        if: env.HAS_TOKEN == 'true' && github.event_name == 'workflow_dispatch' && inputs.action != 'update'
+        run: eas build --platform ${{ inputs.platform }} --profile production --non-interactive --no-wait ${{ inputs.action == 'build-and-submit' && '--auto-submit' || '' }}
+
+      - name: No Expo token yet
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::Code checks passed. Add the EXPO_TOKEN secret to send updates and build the store apps (see mobile/README.md)."

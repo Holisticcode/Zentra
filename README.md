@@ -77,9 +77,21 @@ Create one OAuth client in Google Cloud (Web application) with redirect URI `htt
 - **The clock**: opening a task you're on starts your clock, unless it's already running on another task (then the task offers *Switch to this task*; just looking never stops it). Your running clock shows in the top bar on every page with a pause button. A clock left running by someone who has had Zentra closed for 30 minutes stops at the time they were last seen.
 - **Files on tasks**: attach files on the New task form or in the task's *Notes & files* tab (up to 10 at a time, 10 MB each; *Add another file* any time). Only people who can see the task can download them; whoever attached a file, or a manager, can remove it. Task files don't appear in the Documents library and are deleted with the task.
 - **Notes** open first in every task. *Pinned notes* (the brief) sit at the top in yellow; below, anyone on the task adds dated notes, newest first, and everyone on it is notified. Board cards show the latest note, and the list and table show how many notes a task has.
+- **Who can do what with notes** (Roles → *Task notes*): everyone with Tasks adds notes and edits their own. Owners, and roles with Task notes at full, also pin notes (the pin icon on a note), write and edit pinned notes, delete notes, and still see a task's notes after it's been done or closed for 24 hours. Everyone else stops seeing a finished task's notes 24 hours after it was completed. New companies give this to the Admin role only.
+- **Filters**: *Show* Open (default), Completed or All, and a date range (From/To, or quick ranges like This week) that applies to the board, list, calendar, Gantt and table. Filters are kept in the address, so a reload or shared link keeps them.
+- **Completed tasks** show in a dark slate colour with a tick in both calendars, so they never look like open work. On the Calendar page each colour in the legend is a checkbox: untick Meetings, Calls, Follow-ups, Reminders, Task due or Task completed to hide them (remembered in your browser).
+
+## Projects and Issues
+
+- **Projects** (sidebar): name, code (PRJ-001… made for you), client, owner, start and end dates, status, priority, team and description, with each project's open tasks and open issues. Anyone with Projects creates their own; the owner or a manager edits or deletes one (its tasks stay, without a project).
+- **Issues** (sidebar): pick a project; status cards (click one to filter) and an Overdue count; a spreadsheet-style table you type straight into: description, owner remarks, end date, team remarks, status, assigned to; a *New* row at the top. The speech-bubble opens an issue's history and comments.
+- **Statuses** are per company and editable (Issues at full access → *Statuses*): Not started, Started, In progress, Under testing, Under UAT, Resolved, Completed, Sign off to begin with. *Completed* statuses count as done. *Owner only* statuses can be set only by the project's owner, a company owner, or whoever raised the issue — never by someone the project is shared with.
+- **Sharing** (the share button on Issues, for the project's owner): enter an email that signs in to Zentra (any company) or Taskboard. They get a notification and a request at the top of their Issues page; once they accept, that one project appears under *Shared with you*. They can raise issues, move them along up to Resolved, add team remarks and comments — not edit the owner's description or remarks, assign, delete, or mark Completed. The owner confirms with Completed or Sign off. Stopping sharing ends their access at once. Nothing else of the company is visible to them.
+- **Taskboard link** (optional): set the same `ISSUES_LINK_KEY` in both apps, and `TASKBOARD_URL` here (see the env table). Zentra and Taskboard then share project issues both ways. Neither app copies the other's data: the owner's app keeps the issues, and calls are signed and expire after 5 minutes.
 
 ## Companies and backups
 
+- **Employees in several companies**: when you add or edit an employee with sign-in on, *Companies they can open* lists your other companies as checkboxes, each with the role they get there. They sign in once and switch companies from the company menu; each company's admin can change their role there later. A company's name can be changed in Config → Company (or by the platform admin), and it updates everywhere.
 - **Config → Companies** (owners only): every company you own, *Open* to switch, and *Create a company* (name and country). The new company is empty, gets the same plan, user limit and licence end date as the one you're in, and you sign in to it with the same email and password. It also appears in the company dropdown at the top of the sidebar. Companies never share leads, employees, messages, files, settings or backups.
 - **Config → Backups**: *Download backup* gives a .zip of this company only (every record as JSON, a leads spreadsheet, uploaded files up to 250 MB, a README). Passwords and access keys are never included.
 - **Automatic OneDrive backups**: *Connect OneDrive*, then choose Monthly / Weekly / Daily, how many to keep (older ones are deleted from OneDrive) and the folder name. Backups run after 2 am server time; a failed one is retried 6 hours later and the last result shows on the page.
@@ -164,6 +176,8 @@ Database changes live in `src/db/migrations/*.sql`; `npm run db:migrate` applies
 | `ENCRYPTION_KEY` | Encrypts saved mailbox and Drive credentials. Set once; changing it makes them unreadable |
 | `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` | Optional, for Google Drive |
 | `MS_OAUTH_CLIENT_ID` / `_SECRET` | Optional, for automatic OneDrive backups |
+| `ISSUES_LINK_KEY` | Optional. A random 64-character key, the same in Zentra and Taskboard, to share project issues between them |
+| `TASKBOARD_URL` | Optional. Where Zentra reaches Taskboard, e.g. `http://127.0.0.1:8096` on the same server |
 | `MAX_COMPANIES_PER_OWNER` | How many companies one owner can create from Config (default 10) |
 | `APP_TIMEZONE` | Business time zone for "today", "this week", follow-ups due (default `Australia/Melbourne`) |
 

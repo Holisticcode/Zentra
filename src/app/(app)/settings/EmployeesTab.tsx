@@ -33,12 +33,19 @@ export function EmployeesTab({ team, roles, masters, seats, me, onChange }: {
     return !s || [m.name, m.email, m.phone, m.employeeCode, nameOf(m.designationId)].some((v) => v?.toLowerCase().includes(s));
   }), [team, q, dept]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async (m: Draft, quiet = false) => {
+  const save = async (m: Draft, quiet = false, companies: CompanyChange[] = []) => {
     try {
-      const r = await api<{ password: string | null; linkedExisting: boolean }>("/api/team", { method: "POST", json: m });
+      const r = await api<{ id: string; password: string | null; linkedExisting: boolean }>("/api/team", { method: "POST", json: m });
+      // Then the other companies they should (or should no longer) be able to open.
+      const failed: string[] = [];
+      for (const c of companies) {
+        try { await api(`/api/team/${r.id}/companies`, { method: "POST", json: { tenantId: c.id, access: c.access } }); }
+        catch (e) { failed.push(`${c.name}: ${(e as Error).message}`); }
+      }
       if (r.password) setSecret({ who: m.name ?? "them", email: m.email ?? null, password: r.password });
       else if (r.linkedExisting) toast(`${m.name} already has a Zentra sign-in, so they use their current password.`);
-      else if (!quiet) toast("Saved");
+      else if (!quiet) toast(companies.length && !failed.length ? `Saved. Access updated in ${companies.length} other ${companies.length === 1 ? "company" : "companies"}` : "Saved");
+      if (failed.length) toast(failed.join(" · "), "error");
       onChange();
       return true;
     } catch (e) { toast((e as Error).message, "error"); return false; }
@@ -130,7 +137,7 @@ export function EmployeesTab({ team, roles, masters, seats, me, onChange }: {
 
       {edit && (
         <EmployeeModal draft={edit} roles={roles} masters={masters} team={team} canOwner={canOwner} self={edit.id === me.id}
-          onClose={() => setEdit(null)} onSave={async (d) => { if (await save(d)) setEdit(null); }} />
+          onClose={() => setEdit(null)} onSave={async (d, cos) => { if (await save(d, false, cos)) setEdit(null); }} />
       )}
       {companiesFor && <CompanyAccessModal member={companiesFor} onClose={() => setCompaniesFor(null)} />}
       {secret && <OneTimeSecret open onClose={() => setSecret(null)} title={`Sign-in for ${secret.who}`} who={secret.who} email={secret.email} password={secret.password} signInUrl={`${window.location.origin}/login`} />}
@@ -139,10 +146,13 @@ export function EmployeesTab({ team, roles, masters, seats, me, onChange }: {
 }
 
 function EmployeeModal({ draft, roles, masters, team, canOwner, self, onClose, onSave }: {
-  draft: Draft; roles: Role[]; masters: MasterItem[]; team: TeamMember[]; canOwner: boolean; self: boolean; onClose: () => void; onSave: (d: Draft) => void;
+  draft: Draft; roles: Role[]; masters: MasterItem[]; team: TeamMember[]; canOwner: boolean; self: boolean; onClose: () => void; onSave: (d: Draft, companies: CompanyChange[]) => void;
 }) {
   const member = roles.find((r) => r.name === "Member")?.id ?? roles[0]?.id ?? "";
   const [f, setF] = useState<Draft>({ access: draft.access ?? member, ...draft });
+  const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
+  const roleName = f.access === "owner" ? null : roles.find((r) => r.id === f.access)?.name ?? null;
+  const submit = () => onSave(f, f.canLogin && !self ? companyChanges(companies) : []);
   const set = (k: keyof Draft, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   const list = (kind: string) => masters.filter((m) => m.kind === kind && (m.active || m.id === (f as Record<string, unknown>)[`${kind}Id`]));
   const opt = (kind: string, key: keyof Draft, label: string) => (
@@ -155,8 +165,8 @@ function EmployeeModal({ draft, roles, masters, team, canOwner, self, onClose, o
   );
   return (
     <Modal open onClose={onClose} title={draft.id ? `Edit ${draft.name}` : "Add employee"} width={600}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.name?.trim() || (f.canLogin && !f.email?.trim())} onClick={() => onSave(f)}>{draft.id ? "Save" : "Add employee"}</Button></>}>
-      <form className="grid gap-3.5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave(f); }}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.name?.trim() || (f.canLogin && !f.email?.trim())} onClick={submit}>{draft.id ? "Save" : "Add employee"}</Button></>}>
+      <form className="grid gap-3.5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div><Label>Name</Label><Input autoFocus value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} /></div>
         <div><Label hint="optional">Employee code</Label><Input value={f.employeeCode ?? ""} onChange={(e) => set("employeeCode", e.target.value)} /></div>
         <div><Label hint={f.canLogin ? "used to sign in" : "optional"}>Email</Label><Input type="email" value={f.email ?? ""} onChange={(e) => set("email", e.target.value)} /></div>
@@ -187,6 +197,7 @@ function EmployeeModal({ draft, roles, masters, team, canOwner, self, onClose, o
             ))}
           </div>
         </div>
+        {f.canLogin && !self && <CompanyPicker memberId={draft.id && draft.canLogin ? draft.id : undefined} roleName={roleName} rows={companies} setRows={setCompanies} />}
         <button hidden />
       </form>
     </Modal>
@@ -194,6 +205,57 @@ function EmployeeModal({ draft, roles, masters, team, canOwner, self, onClose, o
 }
 
 type CompanyAccess = { id: number; name: string; current: boolean; canOwner: boolean; access: string | null; roles: { id: string; name: string }[]; seatsLeft: number };
+type CompanyChange = { id: number; name: string; access: string | null };
+type CompanyRow = CompanyAccess & { on: boolean; pick: string };
+
+/** Your other companies as checkboxes, each with the role this person gets there. */
+function CompanyPicker({ memberId, roleName, rows, setRows }: { memberId?: string; roleName: string | null; rows: CompanyRow[] | null; setRows: (r: CompanyRow[]) => void }) {
+  useEffect(() => {
+    const url = memberId ? `/api/team/${memberId}/companies` : "/api/team/companies";
+    api<{ companies: CompanyAccess[] }>(url).then((r) => setRows(r.companies.filter((c) => !c.current).map((c) => {
+      const same = c.roles.find((x) => x.name === roleName) ?? c.roles.find((x) => x.name === "Member") ?? c.roles[0];
+      return { ...c, on: !!c.access, pick: c.access ?? same?.id ?? "" };
+    }))).catch(() => setRows([]));
+  }, [memberId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rows?.length) return null;
+  const upd = (id: number, p: Partial<CompanyRow>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  return (
+    <fieldset className="sm:col-span-2">
+      <legend className="mb-1.5 text-[13px] font-medium">Companies they can open</legend>
+      <p className="mb-2 text-[12.5px] text-ink-2">One sign-in for all of them. Each company keeps its own role for this person, which that company&apos;s admin can change later.</p>
+      <ul className="divide-y divide-line rounded-xl border border-line">
+        <li className="flex items-center gap-3 px-3 py-2 text-sm">
+          <input type="checkbox" checked disabled className="size-4 accent-[var(--brand)]" aria-label="This company" />
+          <span className="flex-1 font-medium">This company</span><span className="text-[12.5px] text-ink-3">Access set above</span>
+        </li>
+        {rows.map((c) => {
+          const full = !c.access && c.seatsLeft === 0;
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <label className="flex min-w-0 flex-1 items-center gap-3">
+                <input type="checkbox" checked={c.on} disabled={full && !c.on} onChange={(e) => upd(c.id, { on: e.target.checked })} className="size-4 accent-[var(--brand)]" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{c.name}</span>
+                  {full && <span className="block text-[12px] text-amber-700 dark:text-amber-400">No sign-ins left on its licence</span>}
+                </span>
+              </label>
+              <Select aria-label={`Role in ${c.name}`} className="!h-9 !w-44" value={c.pick} disabled={!c.on || (c.access === "owner" && !c.canOwner)} onChange={(e) => upd(c.id, { pick: e.target.value })}>
+                {(c.canOwner || c.access === "owner") && <option value="owner">Owner (everything)</option>}
+                {c.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </Select>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
+/** What to send for the companies whose access changed. */
+const companyChanges = (rows: CompanyRow[] | null): CompanyChange[] =>
+  (rows ?? []).flatMap((c) => {
+    const want = c.on ? c.pick : null;
+    return want === c.access ? [] : [{ id: c.id, name: c.name, access: want }];
+  });
 
 /** Which companies this person can open, limited to companies you manage too. */
 function CompanyAccessModal({ member, onClose }: { member: TeamMember; onClose: () => void }) {

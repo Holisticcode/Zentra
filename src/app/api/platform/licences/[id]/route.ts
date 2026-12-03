@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, schema } from "@/db";
+import { db, schema, withTenant } from "@/db";
 import { HttpError, audit, platformApi } from "@/lib/auth";
 import { validateLicence } from "@/lib/provision";
 import { todayISO } from "@/lib/licence";
@@ -47,6 +47,8 @@ export const PATCH = platformApi<Ctx>(async (req, admin, { params }) => {
   };
   validateLicence(next, false);
   await db.update(T).set(next).where(eq(T.id, t.id));
+  // The name shown inside the app (sidebar, emails) lives in the company's settings; keep both the same.
+  if (next.name !== t.name) await withTenant(t.id, () => db.update(schema.settings).set({ companyName: next.name }).where(eq(schema.settings.tenantId, t.id)));
   const changes = (Object.keys(next) as (keyof typeof next)[]).filter((k) => String(next[k] ?? "") !== String(t[k] ?? ""));
   if (changes.length) {
     const label = next.status !== t.status ? (next.status === "suspended" ? "Suspended licence" : "Re-activated licence") : "Updated licence";

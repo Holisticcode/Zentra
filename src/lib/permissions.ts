@@ -16,6 +16,11 @@ export const MODULES: Module[] = [
   { group: "Sales", key: "email", label: "Email", levels: ["Hidden", "Their own mailbox", "Their own mailbox"] },
   { group: "Sales", key: "documents", label: "Documents", levels: ["Hidden", "View & download", "Upload & delete"] },
   { group: "Work", key: "tasks", label: "Tasks", levels: ["Hidden", "Their own tasks", "Everyone's tasks"], help: "Anyone with Tasks can create tasks and assign them to anyone; “own” means they see tasks they're on or created" },
+  { group: "Work", key: "task_notes", label: "Task notes",
+    levels: ["Add notes, edit their own", "Add notes, edit their own", "Pin, delete & see after completion"],
+    help: "Full: pin notes, edit pinned notes, delete notes, and see notes on tasks completed more than 24 hours ago. Owners always can" },
+  { group: "Work", key: "projects", label: "Projects", levels: ["Hidden", "View & create their own", "Manage all projects"] },
+  { group: "Work", key: "issues", label: "Issues", levels: ["Hidden", "Work on issues", "Work on issues & edit statuses"], help: "Anyone with Issues can raise issues and share a project they own; people a project is shared with see only that project" },
   { group: "Work", key: "calendar", label: "Calendar", levels: ["Hidden", "Their own events", "Everyone's events"] },
   { group: "Work", key: "messages", label: "Messages", levels: ["Hidden", "Chat & groups", "Chat & groups"] },
   { group: "Work", key: "todo", label: "To-do list", levels: ["Hidden", "Their own list", "Everyone's lists"] },
@@ -47,7 +52,7 @@ export const DEFAULT_ROLES: { name: string; permissions: Perms }[] = [
     permissions: {
       ...none(MODULES.map((m) => m.key)),
       dashboard: 1, leads: 2, pipeline: 1, followups: 1, calls: 1, email: 2, documents: 1, tasks: 1, calendar: 1, messages: 2,
-      todo: 1, planner: 1, team: 1, reports: 1,
+      todo: 1, planner: 1, team: 1, reports: 1, projects: 1, issues: 1,
     },
   },
 ];
@@ -67,7 +72,7 @@ export function normalizePerms(p: Perms): Perms {
 export function homePath(p: Perms, owner: boolean) {
   if (owner) return "/dashboard";
   const pages: [string, string][] = [["dashboard", "/dashboard"], ["leads", "/contacts"], ["pipeline", "/pipeline"], ["followups", "/follow-ups"],
-    ["tasks", "/tasks"], ["todo", "/todo"], ["planner", "/planner"], ["messages", "/messages"], ["calendar", "/calendar"], ["insights", "/insights"], ["forecasts", "/forecasts"],
+    ["tasks", "/tasks"], ["todo", "/todo"], ["planner", "/planner"], ["issues", "/issues"], ["projects", "/projects"], ["messages", "/messages"], ["calendar", "/calendar"], ["insights", "/insights"], ["forecasts", "/forecasts"],
     ["campaigns", "/campaigns"], ["calls", "/calls"], ["email", "/email"], ["documents", "/documents"], ["team", "/team"]];
   return pages.find(([k]) => level(p, k) >= 1)?.[1] ?? (hasConfig(p) ? "/settings" : "/no-access");
 }

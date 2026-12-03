@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, type Me } from "./auth";
 import { HttpError } from "./errors";
@@ -21,12 +21,29 @@ const timeSql = sql<number>`coalesce((select sum(extract(epoch from (coalesce(e.
 const noteCountSql = sql<number>`(select count(*)::int from zentra_task_comments c where c.task_id = zentra_tasks.id)`;
 const fileCountSql = sql<number>`(select count(*)::int from zentra_documents d where d.folder = 'task:' || zentra_tasks.id)`;
 const lastNoteSql = sql<string | null>`(select c.author || ': ' || c.body from zentra_task_comments c where c.task_id = zentra_tasks.id order by c.created_at desc limit 1)`;
+/** Hours after completion when a task's notes are hidden from people without full Task notes access. */
+export const NOTES_HIDE_AFTER_H = 24;
+/** Pin, edit pinned notes, delete notes, see notes of long-finished tasks: owners and roles with Task notes at full. */
+export const notesAdmin = (me: Me) => can(me, "task_notes", 2);
+const finishedState = (s: string) => s === "done" || s === "closed";
+/** Notes are hidden from this person: finished more than 24 hours ago and they don't have full Task notes access. */
+export function notesHidden(me: Me, t: { status: string; completedAt: Date | string | null }) {
+  if (notesAdmin(me) || !finishedState(t.status) || !t.completedAt) return false;
+  return Date.now() - new Date(t.completedAt).getTime() > NOTES_HIDE_AFTER_H * 3600_000;
+}
+
 /** Earliest date first (due date, else start date); tasks without dates last. */
 const byDate = [sql`coalesce(${T.dueDate}, ${T.startDate}) asc nulls last`, asc(T.sort), desc(T.createdAt)];
 
-export async function listTasks(me: Me, f: { assignee?: string; project?: string; closed?: string; q?: string; from?: string; to?: string }) {
+export async function listTasks(me: Me, f: { assignee?: string; project?: string; closed?: string; state?: string; q?: string; from?: string; to?: string }) {
   const conds: (SQL | undefined)[] = [scope(me)];
-  if (f.closed !== "1") conds.push(ne(T.status, "closed"));
+  // state: open (not done or closed) | completed (done or closed) | all. Older callers send closed=1 instead.
+  if (f.state === "open") conds.push(notInArray(T.status, ["done", "closed"]));
+  else if (f.state === "completed") conds.push(inArray(T.status, ["done", "closed"]));
+  else if (f.state !== "all" && f.closed !== "1") conds.push(ne(T.status, "closed"));
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  if (f.from && !DAY.test(f.from)) f.from = undefined;
+  if (f.to && !DAY.test(f.to)) f.to = undefined;
   if (f.project === "none") conds.push(isNull(T.projectId)); else if (f.project) conds.push(eq(T.projectId, f.project));
   if (f.assignee) conds.push(sql`exists (select 1 from zentra_task_assignees a where a.task_id = zentra_tasks.id and a.member_id = ${f.assignee === "me" ? me.id ?? "" : f.assignee})`);
   if (f.q?.trim()) conds.push(ilike(T.title, `%${f.q.trim().replace(/[%_\\]/g, "\\$&")}%`));
@@ -38,8 +55,12 @@ export async function listTasks(me: Me, f: { assignee?: string; project?: string
     db.select().from(TA).where(inArray(TA.taskId, ids)),
     db.select().from(TE).where(and(inArray(TE.taskId, ids), isNull(TE.endedAt))),
   ]) : [[], []];
-  return rows.map(({ t, timeSec, noteCount, lastNote, fileCount }) => ({
-    ...t, timeSec, noteCount, lastNote, fileCount,
+  return rows.map(({ t, timeSec, noteCount, lastNote, fileCount }) => notesHidden(me, t) ? ({
+    ...t, description: null, timeSec, noteCount: 0, lastNote: null, fileCount, notesHidden: true,
+    assigneeIds: assignees.filter((a) => a.taskId === t.id).map((a) => a.memberId),
+    runningFor: running.filter((r) => r.taskId === t.id).map((r) => ({ memberId: r.memberId, startedAt: r.startedAt })),
+  }) : ({
+    ...t, timeSec, noteCount, lastNote, fileCount, notesHidden: false,
     assigneeIds: assignees.filter((a) => a.taskId === t.id).map((a) => a.memberId),
     runningFor: running.filter((r) => r.taskId === t.id).map((r) => ({ memberId: r.memberId, startedAt: r.startedAt })),
   }));
@@ -56,7 +77,11 @@ export async function getTask(me: Me, id: string) {
     db.select().from(schema.taskComments).where(eq(schema.taskComments.taskId, id)).orderBy(desc(schema.taskComments.createdAt)),
     db.select({ id: D.id, name: D.name, size: D.size, mime: D.mime, uploadedBy: D.uploadedBy, createdAt: D.createdAt }).from(D).where(eq(D.folder, `task:${id}`)).orderBy(desc(D.createdAt)),
   ]);
-  return { ...row.t, timeSec: row.timeSec, assigneeIds: assignees.map((a) => a.memberId), entries, comments, files };
+  const hidden = notesHidden(me, row.t);
+  return {
+    ...row.t, description: hidden ? null : row.t.description, timeSec: row.timeSec, assigneeIds: assignees.map((a) => a.memberId), entries,
+    comments: hidden ? [] : comments, files, notesHidden: hidden, canManageNotes: notesAdmin(me),
+  };
 }
 
 const clean = (b: Record<string, unknown>) => {
@@ -98,8 +123,10 @@ async function allowedAssignees(_me: Me, ids: unknown) {
   return list;
 }
 
-export async function createTask(me: Me, b: Record<string, unknown>) {
+export async function createTask(me: Me, b: Record<string, unknown>, opts: { copyOf?: boolean } = {}) {
   const data = clean({ status: "todo", priority: "normal", ...b });
+  // A clone keeps the original's pinned notes; writing new ones needs Task notes access.
+  if (data.description && !opts.copyOf && !notesAdmin(me)) throw new HttpError(403, "Only the owner or someone with Task notes access can write pinned notes.");
   const assigneeIds = await allowedAssignees(me, b.assigneeIds ?? (me.id ? [me.id] : []));
   const finishedNow = data.status === "closed" || data.status === "done";
   const [t] = await db.insert(T).values({
@@ -117,6 +144,9 @@ export async function updateTask(me: Me, id: string, b: Record<string, unknown>)
   const isAssignee = me.id && before.assigneeIds.includes(me.id);
   if (!can(me, "tasks", 2) && !isAssignee && before.createdBy !== me.id) throw new HttpError(403, "You can only change tasks assigned to you.");
   const data = clean(b);
+  if ("description" in data && (data.description ?? null) !== (before.description ?? null) && !notesAdmin(me))
+    throw new HttpError(403, "Only the owner or someone with Task notes access can change pinned notes.");
+  if (before.notesHidden) delete data.description;
   if (data.status && data.status !== before.status) {
     data.closedAt = data.status === "closed" ? new Date() : null;
     // Time taken stops when it's done or closed, and carries on if it's reopened.
@@ -149,7 +179,7 @@ export async function duplicateTask(me: Me, id: string) {
     title: `${t.title} (copy)`, description: t.description, projectId: t.projectId, typeId: t.typeId, contactId: t.contactId,
     priority: t.priority, startDate: t.startDate, dueDate: t.dueDate, status: "todo", assigneeIds: t.assigneeIds,
     repeatUnit: t.repeatUnit, repeatEvery: t.repeatEvery, repeatUntil: t.repeatUntil,
-  });
+  }, { copyOf: true });
 }
 
 // ------------------------------------------------------------------ repeating tasks

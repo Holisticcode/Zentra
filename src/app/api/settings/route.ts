@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { HttpError, can, tenantApi } from "@/lib/auth";
-import { currentTenantId, db, schema } from "@/db";
+import { asPlatform, currentTenantId, db, schema } from "@/db";
 import { getPublicSettings, getSettings, SECRET_FIELDS } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,14 @@ export const PATCH = tenantApi(async (req, me) => {
   }
   if (typeof data.logoDataUrl === "string" && data.logoDataUrl.length > 1_500_000)
     return NextResponse.json({ error: "That logo is over 1 MB. Use a smaller PNG or SVG." }, { status: 400 });
+  if (typeof data.companyName === "string" && data.companyName.length > 120) throw new HttpError(400, "Keep the company name under 120 characters.");
   await getSettings();
-  await db.update(schema.settings).set(data).where(eq(schema.settings.tenantId, currentTenantId()));
+  const tid = currentTenantId();
+  await db.update(schema.settings).set(data).where(eq(schema.settings.tenantId, tid));
+  // The company list, sign-in picker and platform console use the licence's name; keep it the same.
+  if (typeof data.companyName === "string") {
+    const name = data.companyName;
+    await asPlatform(() => db.update(schema.tenants).set({ name }).where(eq(schema.tenants.id, tid)));
+  }
   return NextResponse.json(await getPublicSettings());
 });

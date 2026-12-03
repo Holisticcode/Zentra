@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  Calendar as CalIcon, ChevronLeft, ChevronRight, Copy, Download, FileText, Flag, Hourglass, ChevronDown, Check, GanttChart, Kanban, List, Loader2, NotebookPen, Paperclip, Pause, Play, Plus, Repeat, Search, SlidersHorizontal, StickyNote, Table2, Timer, Trash2, X,
+  Calendar as CalIcon, ChevronLeft, ChevronRight, Copy, Download, FileText, Flag, Hourglass, ChevronDown, Check, GanttChart, Kanban, List, Loader2, NotebookPen, Paperclip, Pause, Pencil, Pin, Lock, Play, Plus, Repeat, Search, SlidersHorizontal, StickyNote, Table2, Timer, Trash2, X,
 } from "lucide-react";
 import { Avatar, Button, Input, Label, Modal, Select, api, cx, useToast } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace";
+import { DateRange } from "@/components/DateRange";
+import { DONE_COLOR } from "@/lib/colors";
 
 export type Task = {
   id: string; title: string; description: string | null; projectId: string | null; typeId: string | null; contactId: string | null; createdBy: string | null;
@@ -18,8 +20,12 @@ export type Task = {
 type TaskFile = { id: string; name: string; size: number; mime: string | null; uploadedBy: string | null; createdAt: string };
 type Detail = Task & {
   entries: { id: string; memberId: string; startedAt: string; endedAt: string | null }[];
-  comments: { id: string; author: string; body: string; createdAt: string; memberId: string | null }[];
+  comments: { id: string; author: string; body: string; createdAt: string; memberId: string | null; editedAt?: string | null }[];
   files: TaskFile[];
+  /** Finished over 24 hours ago and you don't have full Task notes access. */
+  notesHidden?: boolean;
+  /** You can pin, edit pinned notes and delete notes. */
+  canManageNotes?: boolean;
   /** Your running timer, which may be on another task. */
   myTimer: { taskId: string; title: string; startedAt: string } | null;
 };
@@ -86,15 +92,18 @@ export function TasksView() {
   const [q, setQ] = useState("");
   const [assignee, setAssignee] = useState("");
   const [project, setProject] = useState("");
-  const [closed, setClosed] = useState(false);
+  const [state, setState] = useState<"open" | "completed" | "all">(() => (["open", "completed", "all"].includes(params.get("show") ?? "") ? params.get("show") as "open" : "open"));
+  const [from, setFrom] = useState(() => params.get("from") ?? "");
+  const [to, setTo] = useState(() => params.get("to") ?? "");
+  const closed = state !== "open";
   const [creating, setCreating] = useState<Partial<Task> | null>(null);
   const openId = params.get("task");
   const canAll = (ws.me.perms.tasks ?? 0) >= 2;
 
   const load = useCallback(() => {
-    const p = new URLSearchParams({ ...(assignee ? { assignee } : {}), ...(project ? { project } : {}), ...(closed ? { closed: "1" } : {}) });
+    const p = new URLSearchParams({ state, ...(assignee ? { assignee } : {}), ...(project ? { project } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) });
     api<Task[]>(`/api/tasks?${p}`).then(setTasks).catch((e) => toast(e.message, "error"));
-  }, [assignee, project, closed, toast]);
+  }, [assignee, project, state, from, to, toast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api<Project[]>("/api/projects").then(setProjects).catch(() => {}); }, []);
   useEffect(() => { const t = setInterval(load, 30_000); return () => clearInterval(t); }, [load]);
@@ -105,6 +114,17 @@ export function TasksView() {
     router.replace(`${pathname}?${p}`, { scroll: false });
   };
   const switchView = (v: string) => { setView(v); setParam("view", v); };
+  // Filters live in the address so a reload or a shared link keeps them.
+  const setFilter = (k: "show" | "from" | "to", v: string) => {
+    if (k === "show") setState(v as "open"); else if (k === "from") setFrom(v); else setTo(v);
+    setParam(k, k === "show" && v === "open" ? null : v || null);
+  };
+  const range = (f: string, t: string) => {
+    const p = new URLSearchParams(params.toString());
+    if (f) p.set("from", f); else p.delete("from");
+    if (t) p.set("to", t); else p.delete("to");
+    setFrom(f); setTo(t); router.replace(`${pathname}?${p}`, { scroll: false });
+  };
   const open = (id: string) => setParam("task", id);
 
   const shown = useMemo(() => (tasks ?? []).filter((t) => !q.trim() || t.title.toLowerCase().includes(q.trim().toLowerCase())).sort(byDate), [tasks, q]);
@@ -121,7 +141,7 @@ export function TasksView() {
     try { const c = await api<Task>(`/api/tasks/${id}`, { method: "POST", json: { action: "duplicate" } }); toast(`Cloned — “${c.title}”`); await load(); open(c.id); }
     catch (e) { toast((e as Error).message, "error"); }
   };
-  const ctx = { tasks: shown, member, proj, open, patch, closed, clone, onNew: (d: Partial<Task>) => setCreating(d) };
+  const ctx = { tasks: shown, member, proj, open, patch, closed, state, clone, onNew: (d: Partial<Task>) => setCreating(d) };
 
   return (
     <div className="mx-auto flex max-w-[1500px] flex-col gap-5">
@@ -153,7 +173,14 @@ export function TasksView() {
             {ws.me.id && <option value="me">Me</option>}
             {canAll && ws.team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </Select></div>
-        <label className="flex h-10 items-center gap-2 text-sm text-ink-2"><input type="checkbox" className="size-4 accent-[var(--brand)]" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Show closed tasks</label>
+        <div><Label>Show</Label>
+          <div className="flex h-10 rounded-xl border border-line bg-surface-2 p-0.5" role="radiogroup" aria-label="Which tasks">
+            {([["open", "Open"], ["completed", "Completed"], ["all", "All"]] as const).map(([k, l]) => (
+              <button key={k} role="radio" aria-checked={state === k} onClick={() => setFilter("show", k)}
+                className={cx("rounded-[10px] px-3.5 text-[13.5px] font-medium", state === k ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:text-ink")}>{l}</button>
+            ))}
+          </div></div>
+        <DateRange from={from} to={to} onChange={range} />
         <div className="w-52"><Label>Project</Label>
           <Select value={project} onChange={(e) => setProject(e.target.value)} className="h-10">
             <option value="">All projects</option><option value="none">No project</option>
@@ -180,7 +207,7 @@ export function TasksView() {
 
 type Ctx = {
   tasks: Task[]; member: (id: string) => { id: string; name: string; color: string } | undefined; proj: (id: string | null) => Project | undefined;
-  open: (id: string) => void; patch: (id: string, b: Record<string, unknown>) => void; closed: boolean; onNew: (d: Partial<Task>) => void;
+  open: (id: string) => void; patch: (id: string, b: Record<string, unknown>) => void; closed: boolean; state: "open" | "completed" | "all"; onNew: (d: Partial<Task>) => void;
   clone: (id: string) => void;
 };
 
@@ -221,8 +248,10 @@ function Running({ t }: { t: Task }) {
   return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-400"><Timer size={12} />{hms(sec)}</span>;
 }
 
-function Board({ tasks, member, proj, open, patch, closed, onNew, clone }: Ctx) {
-  const cols = Object.keys(STATUS).filter((s) => closed || s !== "closed");
+function Board({ tasks, member, proj, open, patch, state, onNew, clone }: Ctx) {
+  const fin = (s: string) => s === "done" || s === "closed";
+  // Open: the working columns plus Done (to drag into). Completed: Done and Closed. All: everything.
+  const cols = Object.keys(STATUS).filter((s) => state === "all" || (state === "completed" ? fin(s) : s !== "closed"));
   const [over, setOver] = useState<string | null>(null);
   return (
     <div className="grid auto-cols-[minmax(260px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
@@ -330,7 +359,8 @@ function MonthView({ tasks, open, onNew }: Ctx) {
     : cursor.toLocaleDateString("en-AU", { month: "long", year: "numeric" });
   const chip = (t: Task) => (
     <button key={t.id} onClick={(e) => { e.stopPropagation(); open(t.id); }} className="mb-1 block w-full truncate rounded px-1.5 py-0.5 text-left text-[12px]"
-      style={{ background: `color-mix(in oklab, ${PRIORITY[t.priority]?.color ?? "#3B82F6"} 14%, var(--surface))`, opacity: t.status === "done" || t.status === "closed" ? 0.55 : 1 }}>{t.title}</button>
+      style={t.status === "done" || t.status === "closed" ? { background: DONE_COLOR, color: "#fff" } : { background: `color-mix(in oklab, ${PRIORITY[t.priority]?.color ?? "#3B82F6"} 14%, var(--surface))` }}>
+        {(t.status === "done" || t.status === "closed") && <Check size={11} className="mr-0.5 inline -translate-y-px" strokeWidth={3} />}{t.title}</button>
   );
   const addBtn = (d: Date) => (
     <button onClick={(e) => { e.stopPropagation(); onNew({ dueDate: key(d) }); }} aria-label={`New task due ${d.toLocaleDateString("en-AU", { day: "numeric", month: "long" })}`}
@@ -342,7 +372,11 @@ function MonthView({ tasks, open, onNew }: Ctx) {
         <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => shift(-1)} aria-label={`Previous ${mode}`}><ChevronLeft size={16} /></Button><Button size="sm" onClick={() => setCursor(new Date())}>Today</Button><Button size="sm" variant="ghost" onClick={() => shift(1)} aria-label={`Next ${mode}`}><ChevronRight size={16} /></Button></div>
         <p className="font-semibold">{title}</p>
         <label><span className="sr-only">Go to date</span><Input type="date" value={key(cursor)} onChange={(e) => e.target.value && setCursor(new Date(e.target.value + "T09:00:00"))} className="!h-8 !w-40 text-[13px]" /></label>
-        <div className="ml-auto flex rounded-lg border border-line p-0.5">
+        <span className="ml-auto flex items-center gap-3 text-[12.5px] text-ink-2">
+          <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm border border-line" style={{ background: "color-mix(in oklab, #3B82F6 14%, var(--surface))" }} />Open</span>
+          <span className="flex items-center gap-1.5"><span className="grid size-3 place-items-center rounded-sm text-white" style={{ background: DONE_COLOR }}><Check size={9} strokeWidth={4} /></span>Completed</span>
+        </span>
+        <div className="flex rounded-lg border border-line p-0.5">
           {(["day", "week", "month"] as const).map((m) => <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={cx("rounded-md px-3 py-1 text-[13px] capitalize", mode === m ? "bg-surface-2 font-semibold" : "text-ink-2")}>{m}</button>)}
         </div>
       </div>
@@ -593,6 +627,7 @@ function RepeatFields({ f, set, live }: { f: Partial<Task>; set: (b: Partial<Tas
 }
 
 function NewTask({ draft, projects, onClose, onCreated }: { draft: Partial<Task>; projects: Project[]; onClose: () => void; onCreated: (t: Task) => void }) {
+  const ws = useWorkspace();
   const [f, setF] = useState<Partial<Task>>({ status: "todo", priority: "normal", ...draft });
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -623,8 +658,10 @@ function NewTask({ draft, projects, onClose, onCreated }: { draft: Partial<Task>
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.title?.trim() || busy} onClick={save}>Create task</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Input autoFocus placeholder="What needs doing?" value={f.title ?? ""} onChange={(e) => set("title", e.target.value)} className="h-11 text-[15px]" />
-        <textarea placeholder="Notes for the team — what to do, links, anything they should know (optional)" value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={3}
-          className="w-full rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-sm outline-none placeholder:text-amber-900/50 focus:border-amber-400 focus:ring-3 focus:ring-amber-300/30 dark:border-amber-400/30 dark:bg-amber-400/5 dark:placeholder:text-amber-100/40" />
+        {(ws.me.perms.task_notes ?? 0) >= 2 && (
+          <textarea placeholder="Pinned notes for the team: what to do, links, anything they should know (optional)" value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={3} aria-label="Pinned notes"
+            className="w-full rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-sm outline-none placeholder:text-amber-900/50 focus:border-amber-400 focus:ring-3 focus:ring-amber-300/30 dark:border-amber-400/30 dark:bg-amber-400/5 dark:placeholder:text-amber-100/40" />
+        )}
         <TaskFields f={f} set={set} projects={projects} />
         <RepeatFields f={f} set={(b) => setF((x) => ({ ...x, ...b }))} />
         <div className="rounded-xl border border-line px-3 py-2.5">
@@ -722,6 +759,20 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
     try { await api(`/api/tasks/${id}/comments?note=${cid}`, { method: "DELETE" }); setT((x) => x && { ...x, comments: x.comments.filter((c) => c.id !== cid) }); onChanged(); }
     catch (e) { toast((e as Error).message, "error"); }
   };
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const saveEdit = async () => {
+    if (!editing) return;
+    try {
+      const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments?note=${editing.id}`, { method: "PATCH", json: { body: editing.body } });
+      setT((x) => x && { ...x, comments: x.comments.map((y) => (y.id === c.id ? { ...y, ...c } : y)) }); setEditing(null); onChanged();
+    } catch (e) { toast((e as Error).message, "error"); }
+  };
+  const pinNote = async (cid: string) => {
+    try {
+      const r = await api<{ description: string }>(`/api/tasks/${id}/comments?note=${cid}`, { method: "PATCH", json: { pin: true } });
+      setT((x) => x && { ...x, description: r.description }); toast("Added to pinned notes"); onChanged();
+    } catch (e) { toast((e as Error).message, "error"); }
+  };
   const saveBrief = async () => { if (brief !== null && brief !== (t?.description ?? "")) await patch({ description: brief }); setBrief(null); };
   const del = async () => {
     if (!confirm("Delete this task and its time records?")) return;
@@ -801,6 +852,11 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
             </header>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
+              {tab === "notes" && t.notesHidden && (
+                <p className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-2">
+                  <Lock size={15} className="mt-0.5 shrink-0" />Notes on this task were closed 24 hours after it was completed. The owner, or someone with Task notes access, can still read them.
+                </p>
+              )}
               {tab === "notes" && (
                 <div className="flex flex-col gap-4">
                   {/* Pinned notes: the brief everyone sees first. */}
@@ -808,12 +864,12 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
                     <div className="mb-1.5 flex items-center gap-2">
                       <NotebookPen size={15} className="text-amber-700 dark:text-amber-300" />
                       <h3 className="text-[13px] font-semibold text-amber-950 dark:text-amber-100">Pinned notes</h3>
-                      {brief === null && <button onClick={() => setBrief(t.description ?? "")} className="ml-auto text-[12.5px] font-medium text-amber-800 hover:underline dark:text-amber-200">{t.description?.trim() ? "Edit" : "Add"}</button>}
+                      {brief === null && t.canManageNotes && <button onClick={() => setBrief(t.description ?? "")} className="ml-auto text-[12.5px] font-medium text-amber-800 hover:underline dark:text-amber-200">{t.description?.trim() ? "Edit" : "Add"}</button>}
                     </div>
                     {brief === null ? (
                       t.description?.trim()
                         ? <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed text-amber-950 dark:text-amber-50">{t.description}</p>
-                        : <p className="text-[13px] text-amber-900/70 dark:text-amber-100/60">What should whoever picks this up know? Pinned notes stay at the top.</p>
+                        : <p className="text-[13px] text-amber-900/70 dark:text-amber-100/60">{t.canManageNotes ? "What should whoever picks this up know? Pinned notes stay at the top." : "No pinned notes. The owner (or someone with Task notes access) pins the important ones here."}</p>
                     ) : (
                       <>
                         <textarea autoFocus value={brief} onChange={(e) => setBrief(e.target.value)} rows={5} aria-label="Pinned notes"
@@ -873,9 +929,17 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
                             <div className="mb-1 flex items-center gap-2">
                               <Avatar name={c.author} color={member(c.memberId)?.color} size={22} />
                               <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2"><strong className="font-semibold text-ink">{c.author}</strong> · {when(c.createdAt)}</p>
-                              {(c.memberId === ws.me.id || canManage) && <button onClick={() => delNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label="Delete note"><Trash2 size={13} /></button>}
+                              {(c.memberId === ws.me.id || t.canManageNotes) && editing?.id !== c.id && <button onClick={() => setEditing({ id: c.id, body: c.body })} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Edit note" title="Edit"><Pencil size={13} /></button>}
+                              {t.canManageNotes && <button onClick={() => pinNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-amber-700" aria-label="Pin note" title="Add to pinned notes"><Pin size={13} /></button>}
+                              {t.canManageNotes && <button onClick={() => delNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label="Delete note" title="Delete"><Trash2 size={13} /></button>}
                             </div>
-                            <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed">{c.body}</p>
+                            {editing?.id === c.id ? (
+                              <form onSubmit={(e) => { e.preventDefault(); saveEdit(); }}>
+                                <textarea autoFocus value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} rows={3} aria-label="Edit note"
+                                  className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[14px] outline-none focus:border-brand focus:ring-3 focus:ring-brand/15" />
+                                <div className="mt-1.5 flex justify-end gap-2"><Button size="sm" type="button" onClick={() => setEditing(null)}>Cancel</Button><Button size="sm" variant="primary" disabled={!editing.body.trim()}>Save</Button></div>
+                              </form>
+                            ) : <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed">{c.body}{c.editedAt && <span className="ml-1.5 text-[11.5px] text-ink-3">(edited)</span>}</p>}
                           </div>
                         </li>
                       ))}

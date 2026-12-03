@@ -324,7 +324,38 @@ export const projects = pgTable("projects", {
   archived: boolean("archived").notNull().default(false),
   status: text("status").notNull().default("live"), ownerId: text("owner_id"), clientName: text("client_name"),
   priority: text("priority").notNull().default("normal"),
+  code: text("code"), startDate: date("start_date", { mode: "string" }), endDate: date("end_date", { mode: "string" }),
   createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const issueStatuses = pgTable("issue_statuses", {
+  id: id(), tenantId: tenantId(),
+  name: text("name").notNull(), color: text("color").notNull().default("#64748B"),
+  done: boolean("done").notNull().default(false), ownerOnly: boolean("owner_only").notNull().default(false),
+  sort: integer("sort").notNull().default(0),
+});
+
+export const issues = pgTable("issues", {
+  id: id(), tenantId: tenantId(),
+  projectId: text("project_id").notNull(), n: integer("n").notNull(), title: text("title").notNull(),
+  ownerRemarks: text("owner_remarks"), teamRemarks: text("team_remarks"), dueDate: date("due_date", { mode: "string" }),
+  statusId: text("status_id"), assignee: text("assignee"), raisedBy: text("raised_by"), raisedByName: text("raised_by_name").notNull(),
+  completedAt: ts("completed_at"), createdAt: ts("created_at").notNull().defaultNow(), updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const issueEvents = pgTable("issue_events", {
+  id: id(), tenantId: tenantId(),
+  issueId: text("issue_id").notNull(), byName: text("by_name").notNull(), byRef: text("by_ref"),
+  kind: text("kind").notNull().default("comment"), body: text("body").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const issueShares = pgTable("issue_shares", {
+  id: id(), tenantId: tenantId(),
+  projectId: text("project_id").notNull(), email: text("email").notNull(), app: text("app").notNull().default("zentra"),
+  userId: text("user_id"), name: text("name"), status: text("status").notNull().default("pending"),
+  invitedBy: text("invited_by"), invitedByName: text("invited_by_name").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(), respondedAt: ts("responded_at"), lastSeenAt: ts("last_seen_at"),
 });
 
 export const tasks = pgTable("tasks", {
@@ -358,7 +389,7 @@ export const timeEntries = pgTable("time_entries", {
 export const taskComments = pgTable("task_comments", {
   id: id(), tenantId: tenantId(),
   taskId: text("task_id").notNull(), memberId: text("member_id"), author: text("author").notNull(), body: text("body").notNull(),
-  createdAt: ts("created_at").notNull().defaultNow(),
+  createdAt: ts("created_at").notNull().defaultNow(), editedAt: ts("edited_at"),
 });
 
 export const attendance = pgTable("attendance", {

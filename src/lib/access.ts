@@ -38,6 +38,21 @@ export type CompanyAccess = {
   seatsLeft: number;
 };
 
+/** The admin's other companies (for a new employee): roles and sign-ins left in each. */
+export async function listManagedCompanies(me: Me): Promise<CompanyAccess[]> {
+  if (!me.userId) return [];
+  const out: CompanyAccess[] = [];
+  for (const c of await managedBy(me.userId)) {
+    if (c.id === me.tenant.id) continue;
+    out.push(await withTenant(c.id, async () => {
+      const roles = await db.select({ id: R.id, name: R.name }).from(R).orderBy(R.name);
+      const [{ n }] = await db.select({ n: count() }).from(M).where(eq(M.canLogin, true));
+      return { id: c.id, name: c.name, current: false, canOwner: c.isOwner, roles, access: null, seatsLeft: Math.max(0, c.maxUsers - n) };
+    }));
+  }
+  return out;
+}
+
 export async function listCompanyAccess(me: Me, memberId: string): Promise<{ person: string; companies: CompanyAccess[] }> {
   if (!me.userId) throw new HttpError(400, "Support sessions can't manage company access.");
   const person = await personOf(me, memberId);

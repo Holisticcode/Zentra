@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { asSystem, db, schema, withTenant } from "@/db";
 import { can, type Me } from "./auth";
+import { nextProjectCode } from "./issues";
 import { HttpError } from "./errors";
 import { notify } from "./notify";
 import { randomToken } from "./password";
@@ -49,7 +50,7 @@ export async function saveProject(me: Me, b: Record<string, unknown>) {
     if (!cur) throw new HttpError(404, "Project not found");
     await db.update(P).set(data).where(eq(P.id, id));
   } else {
-    [{ id }] = await db.insert(P).values({ ...data, ownerId: data.ownerId ?? me.id } as typeof P.$inferInsert).returning({ id: P.id });
+    [{ id }] = await db.insert(P).values({ ...data, code: await nextProjectCode(), ownerId: data.ownerId ?? me.id } as typeof P.$inferInsert).returning({ id: P.id });
   }
   if (ids) {
     await db.delete(PM).where(eq(PM.projectId, id!));

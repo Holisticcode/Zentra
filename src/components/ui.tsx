@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from "react";
 import { X, Check, AlertCircle } from "lucide-react";
 import { initials } from "@/lib/format";
 import { stageColor } from "@/lib/constants";
@@ -43,7 +43,7 @@ export function IconButton({ className, label, ...rest }: ButtonHTMLAttributes<H
   );
 }
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return (
     <input
       {...rest}

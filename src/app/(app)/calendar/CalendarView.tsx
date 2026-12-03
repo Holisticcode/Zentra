@@ -1,22 +1,28 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, MapPin, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, MapPin, Plus, Trash2 } from "lucide-react";
 import { Avatar, Button, Input, Label, Modal, Select, Toggle, api, cx, useToast } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace";
 import type { CalItem } from "@/lib/calendar";
+import { DONE_COLOR } from "@/lib/colors";
 
 const KIND: Record<string, { label: string; color: string }> = {
   meeting: { label: "Meeting", color: "#5B47E0" }, call: { label: "Call", color: "#0EA5E9" }, follow_up: { label: "Follow-up", color: "#F59E0B" },
   reminder: { label: "Reminder", color: "#EC4899" }, other: { label: "Other", color: "#64748B" }, task: { label: "Task due", color: "#10B981" },
+  done: { label: "Task completed", color: DONE_COLOR },
 };
+const isDone = (i: CalItem) => i.kind === "task" && (i.taskStatus === "done" || i.taskStatus === "closed");
+/** Legend key of an item: its event type, "done" for completed tasks, or its kind. */
+const keyOf = (i: CalItem) => (isDone(i) ? "done" : i.kind === "event" ? (KIND[i.type] ? i.type : "other") : i.kind);
+const SHOWN_KEY = "zentra.calendar.hidden";
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 7); // 7am – 9pm
 const PX = 48;
 const ymd = (d: Date) => d.toLocaleDateString("en-CA");
 const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const startOfWeek = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const colorOf = (i: CalItem) => KIND[i.kind === "event" ? i.type : i.kind]?.color ?? "#64748B";
+const colorOf = (i: CalItem) => KIND[keyOf(i)]?.color ?? "#64748B";
 
 type Draft = { id?: string; title: string; type: string; date: string; start: string; end: string; allDay: boolean; memberIds: string[]; contactId: string | null; contactName?: string | null; location: string; description: string; reminderMin: string };
 
@@ -35,8 +41,16 @@ function CalendarInner() {
   const [view, setView] = useState<"day" | "week" | "month">(() => (["day", "week", "month"].includes(params.get("view") ?? "") ? params.get("view") as "day" : "week"));
   const [cursor, setCursor] = useState(() => { const d = params.get("date"); return d ? new Date(d + "T09:00:00") : new Date(); });
   const [who, setWho] = useState(ws.me.perms.calendar >= 2 ? "" : ws.me.id ?? "");
-  const [items, setItems] = useState<CalItem[]>([]);
+  const [all, setAll] = useState<CalItem[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // Legend checkboxes: which kinds to show. Remembered in this browser.
+  const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "[]"); } catch { return []; } });
+  const toggleKind = (k: string) => setHidden((h) => {
+    const next = h.includes(k) ? h.filter((x) => x !== k) : [...h, k];
+    try { localStorage.setItem(SHOWN_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  });
+  const items = useMemo(() => all.filter((i) => !hidden.includes(keyOf(i))), [all, hidden]);
 
   const range = useMemo(() => {
     if (view === "day") { const s = new Date(cursor); s.setHours(0, 0, 0, 0); return { from: s, to: addDays(s, 1) }; }
@@ -48,7 +62,7 @@ function CalendarInner() {
 
   const load = useCallback(() => {
     const p = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString(), ...(who ? { who } : {}) });
-    api<CalItem[]>(`/api/events?${p}`).then(setItems).catch((e) => toast(e.message, "error"));
+    api<CalItem[]>(`/api/events?${p}`).then(setAll).catch((e) => toast(e.message, "error"));
   }, [range, who, toast]);
   useEffect(() => { load(); }, [load]);
 
@@ -89,9 +103,21 @@ function CalendarInner() {
           <Input type="date" value={ymd(cursor)} onChange={(e) => e.target.value && setCursor(new Date(e.target.value + "T09:00:00"))} className="!h-8 !w-40 text-[13px]" />
         </label>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-2 text-[12px] text-ink-2">
-            {Object.entries(KIND).filter(([k]) => k !== "other").map(([k, v]) => <span key={k} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: v.color }} />{v.label}</span>)}
-          </div>
+          <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink-2">
+            <legend className="sr-only">Show on the calendar</legend>
+            {Object.entries(KIND).filter(([k]) => k !== "other").map(([k, v]) => {
+              const on = !hidden.includes(k);
+              return (
+                <label key={k} className={cx("flex cursor-pointer select-none items-center gap-1.5 rounded-md py-0.5", !on && "opacity-50")}>
+                  <input type="checkbox" checked={on} onChange={() => toggleKind(k)} className="peer sr-only" />
+                  <span className="grid size-4 place-items-center rounded border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" style={{ borderColor: v.color, background: on ? v.color : "transparent" }}>
+                    {on && <Check size={11} strokeWidth={3.5} className="text-white" />}
+                  </span>
+                  {v.label}
+                </label>
+              );
+            })}
+          </fieldset>
           {ws.me.perms.calendar >= 2 && (
             <Select aria-label="Whose calendar" value={who} onChange={(e) => setWho(e.target.value)} className="!h-8 !w-44 text-[13px]">
               <option value="">Everyone</option>{ws.team.map((m) => <option key={m.id} value={m.id}>{m.id === ws.me.id ? "Me" : m.name}</option>)}
@@ -146,7 +172,7 @@ function Week({ from, count, items, onNew, onOpen, onDay }: { from: Date; count:
             {days.map((d) => (
               <div key={ymd(d)} onDoubleClick={() => onNew(new Date(ymd(d) + "T09:00:00"), true)} className="flex min-h-8 flex-col gap-0.5 border-l border-line p-1">
                 {items.filter((i) => i.allDay && i.start.slice(0, 10) === ymd(d)).map((i) => (
-                  <button key={i.id} onClick={() => onOpen(i)} className="truncate rounded px-1.5 py-0.5 text-left text-[11.5px] font-medium text-white" style={{ background: colorOf(i), opacity: i.taskStatus === "done" || i.taskStatus === "closed" ? 0.5 : 1 }}>{i.title}</button>
+                  <button key={i.id} onClick={() => onOpen(i)} className="truncate rounded px-1.5 py-0.5 text-left text-[11.5px] font-medium text-white" style={{ background: colorOf(i) }}>{isDone(i) && <Check size={11} strokeWidth={3} className="mr-0.5 inline -translate-y-px" />}{i.title}</button>
                 ))}
               </div>
             ))}
@@ -206,8 +232,9 @@ function Month({ cursor, from, items, onNew, onOpen, onDay }: { cursor: Date; fr
                 <span className={cx("rounded-full px-1.5 text-xs", ymd(d) === today ? "bg-brand font-bold text-white" : "text-ink-2")}>{d.getDate()}</span>
               </div>
               {list.slice(0, 4).map((i) => (
-                <button key={i.id} onClick={(e) => { e.stopPropagation(); onOpen(i); }} className="mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 text-left text-[11.5px] hover:bg-surface">
-                  <span className="size-1.5 shrink-0 rounded-full" style={{ background: colorOf(i) }} />
+                <button key={i.id} onClick={(e) => { e.stopPropagation(); onOpen(i); }} title={isDone(i) ? `Completed: ${i.title}` : i.title}
+                  className={cx("mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 text-left text-[11.5px]", isDone(i) ? "text-white" : "hover:bg-surface")} style={isDone(i) ? { background: DONE_COLOR } : undefined}>
+                  {isDone(i) ? <Check size={11} strokeWidth={3} className="shrink-0" /> : <span className="size-1.5 shrink-0 rounded-full" style={{ background: colorOf(i) }} />}
                   {!i.allDay && <span className="text-ink-3">{hhmm(new Date(i.start))}</span>}<span className="truncate">{i.title}</span>
                 </button>
               ))}

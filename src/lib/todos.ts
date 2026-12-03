@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { can, type Me } from "./auth";
 import { HttpError } from "./errors";
 import { notify } from "./notify";
-import { updateTask } from "./tasks";
+import { notesHidden, updateTask } from "./tasks";
 
 const D = schema.todos, T = schema.tasks, TA = schema.taskAssignees, M = schema.teamMembers;
 
@@ -46,7 +46,7 @@ export async function listTodos(me: Me, who = "me"): Promise<TodoRow[]> {
     })),
     ...tasks.map(({ t, lastNote }): TodoRow => ({
       id: t.id, source: "task", title: t.title, memberIds: people.filter((p) => p.taskId === t.id).map((p) => p.memberId), createdBy: t.createdBy,
-      dueDate: t.dueDate, remarks: lastNote, critical: t.priority === "urgent", priority: t.priority,
+      dueDate: t.dueDate, remarks: notesHidden(me, t) ? null : lastNote, critical: t.priority === "urgent", priority: t.priority,
       status: t.status === "done" ? "done" : "open", remindAt: null, createdAt: t.createdAt.toISOString(),
     })),
   ];

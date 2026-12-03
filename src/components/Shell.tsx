@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3, CalendarRange, ListTodo, Bell, CalendarClock, CalendarDays, Check, CheckSquare, ChevronsUpDown, Columns3, FileText, KeyRound, LayoutGrid, LifeBuoy, LineChart, LogOut, Mail,
+  BarChart3, CalendarRange, CircleDot, FolderKanban, ListTodo, Bell, CalendarClock, CalendarDays, Check, CheckSquare, ChevronsUpDown, Columns3, FileText, KeyRound, LayoutGrid, LifeBuoy, LineChart, LogOut, Mail,
   Megaphone, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Pause, Phone, Plus, Search, Settings2, Sun, Target, Users, UsersRound,
 } from "lucide-react";
 import { Avatar, Button, IconButton, StagePill, SourceMark, api, cx, hueFor, useOnChanged, useToast } from "./ui";
@@ -35,6 +35,8 @@ const GROUPS: Group[] = [
     { href: "/tasks", label: "Tasks", icon: CheckSquare, perm: "tasks" },
     { href: "/todo", label: "To-do list", icon: ListTodo, perm: "todo" },
     { href: "/planner", label: "Planner", icon: CalendarRange, perm: "planner" },
+    { href: "/projects", label: "Projects", icon: FolderKanban, perm: "projects" },
+    { href: "/issues", label: "Issues", icon: CircleDot, perm: "issues" },
     { href: "/calendar", label: "Calendar", icon: CalendarDays, perm: "calendar" },
     { href: "/messages", label: "Messages", icon: MessagesSquare, perm: "messages", badge: "messages" },
   ] },

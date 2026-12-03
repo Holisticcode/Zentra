@@ -146,6 +146,19 @@ export function tenantApi<C = unknown>(handler: Handler<C>, opts: Gate = {}) {
   };
 }
 
+/**
+ * For routes that reach past the current company (things shared with this sign-in from other companies):
+ * signed in, but no company opened. Use inCompany() for the current company's own data.
+ */
+export function userApi<C = unknown>(handler: Handler<C>) {
+  return async (req: NextRequest, ctx: C) => {
+    const me = await getMe();
+    if (!me) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    try { return await handler(req, me, ctx); } catch (e) { return errorResponse(e); }
+  };
+}
+export const inCompany = <T>(me: Me, fn: () => Promise<T>) => withTenant(me.tenant.id, fn, infoOf(me));
+
 export async function platformPage<T>(fn: (admin: PlatformMe) => Promise<T>): Promise<T> {
   const admin = await getPlatformAdmin();
   if (!admin) redirect("/platform/login");

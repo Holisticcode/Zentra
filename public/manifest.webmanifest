@@ -1,0 +1,16 @@
+{
+  "name": "Zentra",
+  "short_name": "Zentra",
+  "description": "Capture, call and convert course enquiries from Meta and Google.",
+  "id": "/home",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#5B47E0",
+  "icons": [
+    { "src": "/zentra-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/zentra-mark.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

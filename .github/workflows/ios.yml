@@ -1,0 +1,97 @@
+# Builds the Zentra iOS app and sends it to TestFlight / App Store Connect.
+#
+# Only the native shell lives in ios/. Screens come from the live website, so ordinary
+# website changes reach iPhone users without running this workflow or a new App Store review.
+# Run it when ios/ changes, or by hand from the Actions tab ("Run workflow").
+#
+# Repository settings → Secrets and variables → Actions:
+#   Secrets:   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (Admin role);
+#              ASC_KEY_P8 is the full text of the .p8 file.
+#   Already set in the file: address https://zentra.holisticgroup.com.au, Team C3FKT6K4KL,
+#   bundle ID com.holisticgroup.zentra (override with variables ZENTRA_URL / IOS_BUNDLE_ID, secret APPLE_TEAM_ID).
+# Without the secrets, the workflow only checks that the app compiles.
+name: iOS app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      ZENTRA_URL: ${{ vars.ZENTRA_URL || 'https://zentra.holisticgroup.com.au' }}
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.holisticgroup.zentra' }}
+      CAN_SIGN: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Xcode 26 (Apple requires the iOS 26 SDK for uploads)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          test -n "$X" || { echo "::error::No Xcode 26 on this runner"; ls -d /Applications/Xcode*; exit 1; }
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+
+      - name: Generate the Xcode project
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" ios/scripts/make_assets.py
+          HOST=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname or "")' "$ZENTRA_URL")
+          test -n "$HOST" || { echo "::error::ZENTRA_URL must look like https://leads.yourdomain.com"; exit 1; }
+          echo "ZENTRA_HOST=$HOST" >> "$GITHUB_ENV"
+          cd ios && xcodegen generate
+
+      - name: Compile check (simulator, unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project Zentra.xcodeproj -scheme Zentra -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            ZENTRA_URL="$ZENTRA_URL" ZENTRA_HOST="$ZENTRA_HOST" CODE_SIGNING_ALLOWED=NO \
+            build | xcbeautify || exit ${PIPESTATUS[0]}
+
+      - name: Archive and upload to App Store Connect
+        if: env.CAN_SIGN == 'true' && github.event_name != 'pull_request'
+        working-directory: ios
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || 'C3FKT6K4KL' }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+
+          xcodebuild archive -project Zentra.xcodeproj -scheme Zentra -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zentra.xcarchive" "${AUTH[@]}" \
+            ZENTRA_URL="$ZENTRA_URL" ZENTRA_HOST="$ZENTRA_HOST" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" | xcbeautify || exit ${PIPESTATUS[0]}
+
+          OPTS="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$OPTS"
+          plutil -insert method -string app-store-connect "$OPTS"
+          plutil -insert destination -string upload "$OPTS"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$OPTS"
+          plutil -insert signingStyle -string automatic "$OPTS"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$OPTS"
+
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Zentra.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          rm -f "$KEY"
+          echo "Uploaded build ${{ github.run_number }}. It appears in App Store Connect → TestFlight after Apple processes it (5–30 min)." >> "$GITHUB_STEP_SUMMARY"

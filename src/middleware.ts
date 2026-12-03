@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PLATFORM_COOKIE, USER_COOKIE, readToken, type PlatformToken, type UserToken } from "@/lib/session";
 
 // Quick signature check only; every page and API call re-checks the user, company and licence in the database.
-const PUBLIC = [/^\/login$/, /^\/share\/plan\/[A-Za-z0-9_-]+$/, /^\/api\/share\/plan\//, /^\/platform\/login$/, /^\/api\/auth\//, /^\/api\/platform\/auth\//, /^\/api\/webhooks\//, /^\/api\/logo\//, /^\/api\/v1\//, /^\/api\/bridge\//];
+const PUBLIC = [/^\/login$/, /^\/share\/plan\/[A-Za-z0-9_-]+$/, /^\/api\/share\/plan\//, /^\/platform\/login$/, /^\/api\/auth\//, /^\/api\/platform\/auth\//, /^\/api\/webhooks\//, /^\/api\/logo\//, /^\/api\/v1\//, /^\/api\/bridge\//, /^\/(?:sw\.js|manifest\.webmanifest|offline\.html)$/];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

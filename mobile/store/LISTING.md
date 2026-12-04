@@ -11,8 +11,8 @@ Everything App Store Connect and the Google Play Console ask for, ready to copy.
 | Short description (Google, 80 chars) | Track course enquiries, call leads, follow up on time and finish your tasks. |
 | Category | Business (Google: Business) |
 | Price | Free |
-| Privacy policy URL | https://zentra.holisticgroup.com.au/privacy |
-| Support URL | https://zentra.holisticgroup.com.au/privacy#support |
+| Privacy policy URL | https://holisticdigitalsolutions.com/Privacy/ (add the Zentra section from `privacy-zentra-section.md` first) |
+| Support URL | https://holisticdigitalsolutions.com |
 | Account deletion URL (Google) | https://zentra.holisticgroup.com.au/privacy#delete |
 | Bundle ID / package | com.holisticgroup.zentra |
 | Age rating | 4+ (Apple) / Everyone (Google): no objectionable content |

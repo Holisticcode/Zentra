@@ -98,7 +98,7 @@ jobs:
     needs: check
     if: github.event_name == 'workflow_dispatch' && (inputs.ship == 'store' || inputs.ship == 'android')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions: { contents: write }
     defaults: { run: { working-directory: mobile } }
     env:
@@ -136,6 +136,8 @@ jobs:
         run: |
           node -e 'const f="app.json",a=require("./"+f);a.expo.android.versionCode=Number(process.env.BUILD_NUMBER);require("fs").writeFileSync(f,JSON.stringify(a,null,2))'
           npx expo prebuild --platform android --clean
+          # Phones only (no emulator chips): halves the native compile time.
+          sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a,arm64-v8a/' android/gradle.properties
           # Release builds sign with the upload key instead of the template's debug key.
           python3 - <<'PY'
           import re

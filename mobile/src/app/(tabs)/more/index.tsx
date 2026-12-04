@@ -3,7 +3,7 @@ import { router, Stack } from 'expo-router';
 import * as Updates from 'expo-updates';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Alert, Linking, Platform, View } from 'react-native';
 import { useSession } from '@/lib/session';
 import { Avatar, Badge, Card, Divider, Row, Screen, Section, Text, tap } from '@/ui/kit';
 import { space, useTheme } from '@/ui/theme';
@@ -18,6 +18,11 @@ export default function MoreTab() {
 
   const checkUpdate = async () => {
     if (Platform.OS === 'web' || __DEV__) { Alert.alert('Up to date', 'Updates install on their own in the store version of the app.'); return; }
+    if (!Updates.isEnabled) {
+      if (Platform.OS === 'android') void Linking.openURL('market://details?id=com.holisticgroup.zentra').catch(() => {});
+      else Alert.alert('Updates', 'New versions of Zentra come through the App Store and install on their own.');
+      return;
+    }
     setChecking(true);
     try {
       const r = await Updates.checkForUpdateAsync();

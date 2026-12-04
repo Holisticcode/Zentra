@@ -30,10 +30,6 @@ concurrency:
   group: mobile-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
-env:
-  # Store build numbers only ever go up. 1000+ keeps them above the old ios/ app's builds.
-  BUILD_NUMBER: ${{ 1000 + github.run_number }}
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -70,6 +66,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci
+      - name: Build number
+        # Store build numbers only ever go up. 1000+ keeps them above the old ios/ app's builds.
+        run: echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Make the Xcode project
         run: |
           node -e 'const f="app.json",a=require("./"+f);a.expo.ios.buildNumber=process.env.BUILD_NUMBER;require("fs").writeFileSync(f,JSON.stringify(a,null,2))'
@@ -112,6 +111,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - name: Build number
+        # Store build numbers only ever go up. 1000+ keeps them above the old ios/ app's builds.
+        run: echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Upload key (made once, kept encrypted in the repository)
         run: |
           test -n "$UNLOCK" || { echo "::error::The ASC_KEY_P8 secret is needed to unlock the Android upload key"; exit 1; }

@@ -1,10 +1,11 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { addDays, dayLabel, today, ymd } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import type { CalItem } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+import { Icon } from '@/ui/Icon';
 import { Month } from '@/ui/DatePick';
 import { Card, Chip, ChipRow, Divider, Empty, ErrorNote, Screen, Text } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -42,7 +43,7 @@ export default function CalendarTab() {
   const list = shown.filter((a) => dayOf(a) === day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: 'Calendar' }} />
       <Screen onRefresh={pull} refreshing={refreshing}>
         {can('calendar', 2) && (
@@ -66,6 +67,10 @@ export default function CalendarTab() {
           </Card>
         </View>
       </Screen>
-    </>
+    <Pressable onPress={() => router.push({ pathname: '/task/new', params: { due: day } })} accessibilityRole="button" accessibilityLabel="Add a task on this day"
+style={({ pressed }) => ({ position: 'absolute', right: 20, bottom: Platform.OS === 'ios' ? 100 : 24, width: 56, height: 56, borderRadius: 28, backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } })}>
+<Icon name="add" size={28} color="#fff" />
+</Pressable>
+</View>
   );
 }

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { PRIORITY } from '@/lib/labels';
@@ -10,10 +10,11 @@ import { DatePick } from '@/ui/DatePick';
 import { Button, Chip, ChipRow, ErrorNote, Field, Screen, Text, tap } from '@/ui/kit';
 
 export default function NewTask() {
+  const params = useLocalSearchParams<{ due?: string }>();
   const { home, can, refresh } = useSession();
   const { data: projects } = useApi<Project[]>('/api/projects');
   const [title, setTitle] = useState('');
-  const [due, setDue] = useState<string | null>(today());
+  const [due, setDue] = useState<string | null>(/^\d{4}-\d{2}-\d{2}$/.test(params.due ?? '') ? (params.due as string) : today());
   const [priority, setPriority] = useState('normal');
   const [people, setPeople] = useState<string[]>(home?.me.id ? [home.me.id] : []);
   const [projectId, setProjectId] = useState<string | null>(null);

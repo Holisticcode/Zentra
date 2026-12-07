@@ -22,11 +22,13 @@ async function note(taskId: string, noteId: string) {
 export const POST = tenantApi<Ctx>(async (req, me, { params }) => {
   const { id } = await params;
   const t = await load(me, id);
-  const body = String((await req.json()).body ?? "").trim();
+  const j = await req.json();
+  const body = String(j.body ?? "").trim();
+  const draft = j.draft === true;
   if (!body) throw new HttpError(400, "Write something first.");
   if (body.length > 20_000) throw new HttpError(400, "That note is too long.");
-  const [c] = await db.insert(C).values({ taskId: id, memberId: me.id, author: me.name, body }).returning();
-  await notify([...t.assigneeIds, t.createdBy].filter((x) => x !== me.id), { kind: "task", title: `${me.name} added a note to “${t.title}”`, body: body.slice(0, 140), link: `/tasks?task=${id}` });
+  const [c] = await db.insert(C).values({ taskId: id, memberId: me.id, author: me.name, body, isDraft: draft }).returning();
+  if (!draft) await notify([...t.assigneeIds, t.createdBy].filter((x) => x !== me.id), { kind: "task", title: `${me.name} added a note to “${t.title}”`, body: body.slice(0, 140), link: `/tasks?task=${id}` });
   return NextResponse.json(c);
 });
 
@@ -40,7 +42,16 @@ export const PATCH = tenantApi<Ctx>(async (req, me, { params }) => {
   if (t.notesHidden) throw new HttpError(403, "This task's notes are closed.");
   const c = await note(id, req.nextUrl.searchParams.get("note") ?? "");
   const b = await req.json();
+  // Drafts are private to their author.
+  if (c.isDraft && c.memberId !== me.id) throw new HttpError(404, "Note not found");
+  if (b.publish) {
+    if (!c.isDraft) return NextResponse.json(c);
+    const [u] = await db.update(C).set({ isDraft: false, createdAt: new Date() }).where(eq(C.id, c.id)).returning();
+    await notify([...t.assigneeIds, t.createdBy].filter((x) => x !== me.id), { kind: "task", title: `${me.name} added a note to “${t.title}”`, body: c.body.slice(0, 140), link: `/tasks?task=${id}` });
+    return NextResponse.json(u);
+  }
   if (b.pin) {
+    if (c.isDraft) throw new HttpError(400, "Publish the draft before pinning it.");
     if (!notesAdmin(me)) throw new HttpError(403, "Only the owner or someone with Task notes access can pin notes.");
     const pinned = [t.description?.trim(), c.body.trim()].filter(Boolean).join("\n\n");
     await db.update(schema.tasks).set({ description: pinned }).where(eq(schema.tasks.id, id));
@@ -58,8 +69,10 @@ export const PATCH = tenantApi<Ctx>(async (req, me, { params }) => {
 export const DELETE = tenantApi<Ctx>(async (req, me, { params }) => {
   const { id } = await params;
   await load(me, id);
-  if (!notesAdmin(me)) throw new HttpError(403, "Only the owner or someone with Task notes access can delete notes.");
   const c = await note(id, req.nextUrl.searchParams.get("note") ?? "");
+  // A draft can be deleted by its author only; published notes by owners and Task notes access.
+  if (c.isDraft) { if (c.memberId !== me.id) throw new HttpError(404, "Note not found"); }
+  else if (!notesAdmin(me)) throw new HttpError(403, "Only the owner or someone with Task notes access can delete notes.");
   await db.delete(C).where(eq(C.id, c.id));
   return NextResponse.json({ ok: true });
 });

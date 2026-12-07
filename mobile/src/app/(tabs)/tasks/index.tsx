@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { api } from '@/lib/api';
 import { addDays, due, ymd } from '@/lib/format';
 import { finished, PRIORITY, STATUS } from '@/lib/labels';
@@ -41,15 +41,10 @@ export default function TasksTab() {
   };
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <Stack.Screen options={{
         title: 'Tasks',
-        headerRight: () => (
-          <Pressable onPress={() => router.push('/task/new')} accessibilityLabel="Add a task" hitSlop={10} style={{ paddingHorizontal: 4 }}>
-            <Icon name="add" size={22} color={c.brand} />
-          </Pressable>
-        ),
-      }} />
+        }} />
       <SectionList
         style={{ flex: 1, backgroundColor: c.bg }}
         contentInsetAdjustmentBehavior="automatic"
@@ -97,6 +92,10 @@ export default function TasksTab() {
           <Empty icon="tasks" title={state === 'completed' ? 'Nothing completed yet' : 'All clear'} body={state === 'open' ? 'No open tasks. Tap + to add one.' : undefined} />
         )}
       />
-    </>
+    <Pressable onPress={() => { tap(); router.push('/task/new'); }} accessibilityRole="button" accessibilityLabel="Add a task"
+style={({ pressed }) => ({ position: 'absolute', right: 20, bottom: Platform.OS === 'ios' ? 100 : 24, width: 56, height: 56, borderRadius: 28, backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } })}>
+<Icon name="add" size={28} color="#fff" />
+</Pressable>
+</View>
   );
 }

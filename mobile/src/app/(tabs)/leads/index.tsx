@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 import { api } from '@/lib/api';
 import { followUp } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -73,15 +73,10 @@ export default function LeadsTab() {
   };
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <Stack.Screen options={{
         title: 'Leads',
         headerSearchBarOptions: { placeholder: 'Search name, phone, email, course', onChangeText: (e) => setQ(e.nativeEvent.text), hideWhenScrolling: false, tintColor: c.brand },
-        headerRight: () => (
-          <Pressable onPress={() => router.push('/lead/new')} accessibilityLabel="Add a lead" hitSlop={10} style={{ paddingHorizontal: 4 }}>
-            <Icon name="add" size={22} color={c.brand} />
-          </Pressable>
-        ),
       }} />
       <FlatList
         style={{ flex: 1, backgroundColor: c.bg }}
@@ -113,6 +108,10 @@ export default function LeadsTab() {
         )}
         ListFooterComponent={more ? <ActivityIndicator color={c.brand} style={{ marginVertical: 20 }} /> : undefined}
       />
-    </>
+    <Pressable onPress={() => router.push('/lead/new')} accessibilityRole="button" accessibilityLabel="Add a lead"
+style={({ pressed }) => ({ position: 'absolute', right: 20, bottom: Platform.OS === 'ios' ? 100 : 24, width: 56, height: 56, borderRadius: 28, backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } })}>
+<Icon name="add" size={28} color="#fff" />
+</Pressable>
+</View>
   );
 }

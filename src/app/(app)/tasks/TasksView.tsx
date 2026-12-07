@@ -20,7 +20,7 @@ export type Task = {
 type TaskFile = { id: string; name: string; size: number; mime: string | null; uploadedBy: string | null; createdAt: string };
 type Detail = Task & {
   entries: { id: string; memberId: string; startedAt: string; endedAt: string | null }[];
-  comments: { id: string; author: string; body: string; createdAt: string; memberId: string | null; editedAt?: string | null }[];
+  comments: { id: string; author: string; body: string; createdAt: string; memberId: string | null; editedAt?: string | null; isDraft?: boolean }[];
   files: TaskFile[];
   /** Finished over 24 hours ago and you don't have full Task notes access. */
   notesHidden?: boolean;
@@ -747,10 +747,10 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
     try { await api(`/api/tasks/${id}/files?file=${f.id}`, { method: "DELETE" }); setT((x) => x && { ...x, files: x.files.filter((y) => y.id !== f.id) }); onChanged(); }
     catch (e) { toast((e as Error).message, "error"); }
   };
-  const addNote = async () => {
+  const addNote = async (draft = false) => {
     if (!note.trim() || saving) return;
     setSaving(true);
-    try { const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments`, { method: "POST", json: { body: note } }); setT((x) => x && { ...x, comments: [c, ...x.comments] }); setNote(""); onChanged(); }
+    try { const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments`, { method: "POST", json: { body: note, draft } }); setT((x) => x && { ...x, comments: [c, ...x.comments] }); setNote(""); onChanged(); }
     catch (e) { toast((e as Error).message, "error"); }
     finally { setSaving(false); }
   };
@@ -767,6 +767,12 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
       setT((x) => x && { ...x, comments: x.comments.map((y) => (y.id === c.id ? { ...y, ...c } : y)) }); setEditing(null); onChanged();
     } catch (e) { toast((e as Error).message, "error"); }
   };
+  const publishNote = async (cid: string) => {
+    try {
+      const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments?note=${cid}`, { method: "PATCH", json: { publish: true } });
+      setT((x) => x && { ...x, comments: x.comments.map((y) => (y.id === c.id ? { ...y, ...c } : y)) }); toast("Note published"); onChanged();
+    } catch (e) { toast((e as Error).message, "error"); }
+  };
   const pinNote = async (cid: string) => {
     try {
       const r = await api<{ description: string }>(`/api/tasks/${id}/comments?note=${cid}`, { method: "PATCH", json: { pin: true } });
@@ -780,7 +786,7 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
   };
   const total = t ? t.entries.reduce((a, e) => a + Math.max(0, ((e.endedAt ? +new Date(e.endedAt) : Date.now()) - +new Date(e.startedAt)) / 1000), 0) : 0;
   const member = (mid: string | null) => ws.team.find((m) => m.id === mid);
-  const notes = t?.comments.length ?? 0;
+  const notes = t?.comments.filter((c) => !c.isDraft).length ?? 0;
   const when = (iso: string) => new Date(iso).toLocaleString("en-AU", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
   const TABS: { key: PanelTab; label: string; icon: typeof StickyNote; count?: number }[] = [
@@ -915,8 +921,11 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
                       onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addNote(); } }}
                       placeholder="Add a note — progress, a call outcome, what's blocking you…" className="w-full resize-y bg-transparent px-1.5 py-1 text-[14px] outline-none" />
                     <div className="flex items-center justify-between gap-2 px-1">
-                      <span className="text-[11.5px] text-ink-3">Everyone on this task is notified. Ctrl + Enter to add.</span>
-                      <Button size="sm" variant="primary" disabled={!note.trim() || saving}>Add note</Button>
+                      <span className="text-[11.5px] text-ink-3">Everyone on this task is notified. Ctrl + Enter to add. A draft is visible only to you.</span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" type="button" disabled={!note.trim() || saving} onClick={() => addNote(true)}>Save as draft</Button>
+            <Button size="sm" variant="primary" disabled={!note.trim() || saving}>Add note</Button>
+          </div>
                     </div>
                   </form>
 
@@ -928,10 +937,11 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
                           <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
                             <div className="mb-1 flex items-center gap-2">
                               <Avatar name={c.author} color={member(c.memberId)?.color} size={22} />
-                              <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2"><strong className="font-semibold text-ink">{c.author}</strong> · {when(c.createdAt)}</p>
+                              <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2"><strong className="font-semibold text-ink">{c.author}</strong> · {when(c.createdAt)}{c.isDraft && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">Draft</span>}</p>
+                  {c.isDraft && <button onClick={() => publishNote(c.id)} className="rounded bg-brand px-2 py-0.5 text-[11.5px] font-medium text-white hover:opacity-90">Publish</button>}
                               {(c.memberId === ws.me.id || t.canManageNotes) && editing?.id !== c.id && <button onClick={() => setEditing({ id: c.id, body: c.body })} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Edit note" title="Edit"><Pencil size={13} /></button>}
-                              {t.canManageNotes && <button onClick={() => pinNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-amber-700" aria-label="Pin note" title="Add to pinned notes"><Pin size={13} /></button>}
-                              {t.canManageNotes && <button onClick={() => delNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label="Delete note" title="Delete"><Trash2 size={13} /></button>}
+                              {t.canManageNotes && !c.isDraft && <button onClick={() => pinNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-amber-700" aria-label="Pin note" title="Add to pinned notes"><Pin size={13} /></button>}
+                              {(c.isDraft ? c.memberId === ws.me.id : t.canManageNotes) && <button onClick={() => delNote(c.id)} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label="Delete note" title="Delete"><Trash2 size={13} /></button>}
                             </div>
                             {editing?.id === c.id ? (
                               <form onSubmit={(e) => { e.preventDefault(); saveEdit(); }}>

@@ -390,6 +390,8 @@ export const taskComments = pgTable("task_comments", {
   id: id(), tenantId: tenantId(),
   taskId: text("task_id").notNull(), memberId: text("member_id"), author: text("author").notNull(), body: text("body").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(), editedAt: ts("edited_at"),
+/** A draft is saved by its author and seen only by them until they publish it. */
+isDraft: boolean("is_draft").notNull().default(false),
 });
 
 export const attendance = pgTable("attendance", {

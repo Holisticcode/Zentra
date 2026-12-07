@@ -18,9 +18,9 @@ function scope(me: Me): SQL | undefined {
 
 // Table-qualified on purpose: inside the subquery an unqualified "id" would mean the time entry's id.
 const timeSql = sql<number>`coalesce((select sum(extract(epoch from (coalesce(e.ended_at, now()) - e.started_at)))::int from zentra_time_entries e where e.task_id = zentra_tasks.id), 0)`;
-const noteCountSql = sql<number>`(select count(*)::int from zentra_task_comments c where c.task_id = zentra_tasks.id)`;
+const noteCountSql = sql<number>`(select count(*)::int from zentra_task_comments c where c.task_id = zentra_tasks.id and not c.is_draft)`;
 const fileCountSql = sql<number>`(select count(*)::int from zentra_documents d where d.folder = 'task:' || zentra_tasks.id)`;
-const lastNoteSql = sql<string | null>`(select c.author || ': ' || c.body from zentra_task_comments c where c.task_id = zentra_tasks.id order by c.created_at desc limit 1)`;
+const lastNoteSql = sql<string | null>`(select c.author || ': ' || c.body from zentra_task_comments c where c.task_id = zentra_tasks.id and not c.is_draft order by c.created_at desc limit 1)`;
 /** Hours after completion when a task's notes are hidden from people without full Task notes access. */
 export const NOTES_HIDE_AFTER_H = 24;
 /** Pin, edit pinned notes, delete notes, see notes of long-finished tasks: owners and roles with Task notes at full. */
@@ -74,7 +74,7 @@ export async function getTask(me: Me, id: string) {
   const [assignees, entries, comments, files] = await Promise.all([
     db.select().from(TA).where(eq(TA.taskId, id)),
     db.select().from(TE).where(eq(TE.taskId, id)).orderBy(desc(TE.startedAt)).limit(50),
-    db.select().from(schema.taskComments).where(eq(schema.taskComments.taskId, id)).orderBy(desc(schema.taskComments.createdAt)),
+    db.select().from(schema.taskComments).where(and(eq(schema.taskComments.taskId, id), or(eq(schema.taskComments.isDraft, false), eq(schema.taskComments.memberId, me.id ?? "")))).orderBy(desc(schema.taskComments.createdAt)),
     db.select({ id: D.id, name: D.name, size: D.size, mime: D.mime, uploadedBy: D.uploadedBy, createdAt: D.createdAt }).from(D).where(eq(D.folder, `task:${id}`)).orderBy(desc(D.createdAt)),
   ]);
   const hidden = notesHidden(me, row.t);

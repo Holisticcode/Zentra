@@ -139,7 +139,7 @@ export async function applyPayment(paymentId: string, paidOn?: string) {
   return p;
 }
 
-/** A payment received outside Cashfree (bank transfer, cash, UPI): recorded by a platform admin, and renews the licence. */
+/** A payment received outside Razorpay (bank transfer, cash, UPI): recorded by a platform admin, and renews the licence. */
 export async function recordManualPayment(t: Tenant, x: { frequency: Frequency; amount: number; method: string; reference?: string; note?: string; paidOn?: string; by: string }) {
   const [row] = await db.insert(P).values({
     licenceId: t.id, frequency: x.frequency, months: FREQUENCIES[x.frequency].months, amount: x.amount.toFixed(2), currency: t.billingCurrency,

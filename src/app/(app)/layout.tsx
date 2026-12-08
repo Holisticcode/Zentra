@@ -4,6 +4,7 @@ import { listMaster, listTeam } from "@/lib/queries";
 import { tenantPage, isAdmin } from "@/lib/auth";
 import { FULL, level } from "@/lib/permissions";
 import { licenceState } from "@/lib/licence";
+import { payUrl } from "@/lib/billing";
 import { Shell } from "@/components/Shell";
 import { WorkspaceProvider } from "@/components/workspace";
 import { ToastProvider } from "@/components/ui";
@@ -22,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       me: { id: me.id, name: me.name, email: me.email, role: me.role, roleName: me.roleName, isAdmin: isAdmin(me), support: me.support?.adminName ?? null, perms, departmentId: me.departmentId },
       masters: masters.map((m) => ({ id: m.id, kind: m.kind, name: m.name, data: m.data, active: m.active })),
       currency: s.currency,
-      licence: { status: lic.status, daysLeft: lic.daysLeft, validUntil: me.tenant.validUntil },
+      licence: { status: lic.status, daysLeft: lic.daysLeft, validUntil: me.tenant.validUntil, payment: lic.payment, graceLeft: lic.graceLeft, payUrl: payUrl(me.tenant) },
       tenantId: me.tenant.id,
       companies: me.companies,
     };

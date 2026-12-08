@@ -15,7 +15,7 @@ export type Workspace = {
   /** Master data lists (departments, designations, shifts, lead sources, courses, task types). */
   masters: { id: string; kind: string; name: string; data: Record<string, unknown>; active: boolean }[];
   currency: string;
-  licence: { status: "active" | "expiring" | "expired" | "suspended"; daysLeft: number; validUntil: string };
+  licence: { status: "active" | "expiring" | "expired" | "suspended"; daysLeft: number; validUntil: string; payment: "ok" | "due" | "overdue" | "blocked"; graceLeft: number; payUrl: string };
   /** The company open now, and every company this sign-in can switch to. */
   tenantId: number;
   companies: { id: number; name: string; role: string; blocked: boolean }[];

@@ -33,6 +33,14 @@ export const tenants = pgTable("tenants", {
   pausedFrom: date("paused_from", { mode: "string" }),
   pausedUntil: date("paused_until", { mode: "string" }), // resumes on this day
   pauseReason: text("pause_reason"),
+/** How this company pays: how often, the price for each frequency, and where to send a bank transfer. */
+billingFrequency: text("billing_frequency").notNull().default("monthly"), // monthly | quarterly | yearly | five_year
+billingCurrency: text("billing_currency").notNull().default("INR"),
+priceMonthly: numeric("price_monthly", { precision: 12, scale: 2 }),
+priceQuarterly: numeric("price_quarterly", { precision: 12, scale: 2 }),
+priceYearly: numeric("price_yearly", { precision: 12, scale: 2 }),
+priceFiveYear: numeric("price_five_year", { precision: 12, scale: 2 }),
+bankDetails: text("bank_details"),
   notes: text("notes"),
   publicId: text("public_id").notNull().unique(),
   webhookToken: text("webhook_token").notNull().unique(),
@@ -71,6 +79,27 @@ export const auditLog = pgTable("audit_log", {
   action: text("action").notNull(),
   tenantId: integer("tenant_id"),
   detail: text("detail"),
+});
+
+/** Every licence payment, online (Cashfree) or recorded by hand. Platform-only: keyed by licence_id, not tenant_id. */
+export const licencePayments = pgTable("licence_payments", {
+id: id(),
+licenceId: integer("licence_id").notNull(),
+frequency: text("frequency").notNull(),
+months: integer("months").notNull(),
+amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+currency: text("currency").notNull(),
+method: text("method").notNull().default("cashfree"), // cashfree | bank | cash | upi | other
+status: text("status").notNull().default("pending"), // pending | paid
+reference: text("reference"),
+linkId: text("link_id"),
+linkUrl: text("link_url"),
+note: text("note"),
+recordedBy: text("recorded_by"),
+periodFrom: date("period_from", { mode: "string" }),
+periodTo: date("period_to", { mode: "string" }),
+paidAt: ts("paid_at"),
+createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 // ------------------------------------------------------------------ company data (row-level security)

@@ -15,11 +15,14 @@ export function daysLeft(validUntil: string) {
 export const WARN_DAYS = 5;
 /** After the due date the workspace keeps working, with a red banner, for this many days. Then it stops until the payment is made. */
 export const GRACE_DAYS = 5;
+/** Payment banners and the grace period only apply when BILLING_ENFORCE=1 is set in the server env. Off by default: behaviour is then exactly as before (no banners, stops the day after valid-until). */
+export const BILLING_ENFORCE = process.env.BILLING_ENFORCE === "1";
 
 /** ok = nothing to show; due = yellow banner; overdue = red banner (still working); blocked = stopped. */
 export type PaymentState = "ok" | "due" | "overdue" | "blocked";
 export function paymentState(left: number): PaymentState {
-  return left <= -GRACE_DAYS ? "blocked" : left < 0 ? "overdue" : left <= WARN_DAYS ? "due" : "ok";
+  if (!BILLING_ENFORCE) return "ok";
+return left <= -GRACE_DAYS ? "blocked" : left < 0 ? "overdue" : left <= WARN_DAYS ? "due" : "ok";
 }
 
 export type LicenceStatus = "active" | "expiring" | "expired" | "suspended";
@@ -34,7 +37,7 @@ export function isPaused(t: LicenceLike, today = todayISO()) {
 
 export function licenceState(t: LicenceLike) {
   const left = daysLeft(t.validUntil);
-  const status: LicenceStatus = isPaused(t) ? "suspended" : left <= -GRACE_DAYS ? "expired" : left <= 30 ? "expiring" : "active";
+  const status: LicenceStatus = isPaused(t) ? "suspended" : left <= (BILLING_ENFORCE ? -GRACE_DAYS : -1) ? "expired" : left <= 30 ? "expiring" : "active";
   const today = todayISO();
   const pauseScheduled = !!t.pausedFrom && t.pausedFrom > today;
   return { status, daysLeft: left, blocked: status === "suspended" || status === "expired", pauseScheduled, payment: paymentState(left), graceLeft: Math.max(0, GRACE_DAYS + left) };

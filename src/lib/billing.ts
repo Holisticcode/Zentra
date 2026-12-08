@@ -60,17 +60,19 @@ async function rz<R>(path: string, init: RequestInit = {}): Promise<R> {
 }
 
 /** Starts a payment for one frequency: saves a pending payment and returns Razorpay's hosted payment page. */
-export async function createPaymentLink(t: Tenant, freq: Frequency, who: { name: string; email: string; phone: string }) {
-  const base = priceFor(t, freq);
-  if (!base || base <= 0) throw new HttpError(400, "That option isn't available for this company. Ask your provider.");
+export async function createPaymentLink(t: Tenant, freq: Frequency | "one_time", who: { name: string; email: string; phone: string }) {
+  const only = freq === "one_time"; // paying just the one-time cost, no licence period
+  const base = only ? 0 : priceFor(t, freq as Frequency);
+  if (!only && (!base || base <= 0)) throw new HttpError(400, "That option isn't available for this company. Ask your provider.");
   const oneTime = oneTimeDue(t);
-  const price = base + oneTime; // the first payment carries the one-time cost
+  if (only && oneTime <= 0) throw new HttpError(400, "There is no one-time cost to pay.");
+  const price = (base ?? 0) + oneTime; // the first payment carries the one-time cost
   const email = who.email.trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "That email address doesn't look right.");
   const digits = who.phone.replace(/\D/g, "");
   // Our own id for this payment. It goes to Razorpay as the reference_id and comes back in the webhook.
   const linkId = "zl_" + crypto.randomBytes(8).toString("hex");
-  const { months, label } = FREQUENCIES[freq];
+  const { months, label } = only ? { months: 0, label: "one-time cost" } : FREQUENCIES[freq as Frequency];
   await db.insert(P).values({ licenceId: t.id, frequency: freq, months, amount: price.toFixed(2), oneTimeAmount: oneTime.toFixed(2), currency: t.billingCurrency, method: "razorpay", status: "pending", linkId });
   const customer: Record<string, string> = { name: (who.name.trim() || t.name).slice(0, 100) };
   if (email) customer.email = email;
@@ -133,14 +135,15 @@ export async function applyPayment(paymentId: string, paidOn?: string) {
   if (!p0) return null;
   const [t] = await db.select().from(T).where(eq(T.id, p0.licenceId));
   if (!t) return null;
+  // A one-time-only payment (months = 0) doesn't move the valid-until date.
   const from = daysLeft(t.validUntil) > -GRACE_DAYS ? t.validUntil : todayISO();
-  const to = plusMonths(from, p0.months);
+  const to = p0.months > 0 ? plusMonths(from, p0.months) : t.validUntil;
   const [p] = await db.update(P)
     .set({ status: "paid", paidAt: paidOn ? new Date(paidOn + "T12:00:00Z") : new Date(), periodFrom: from, periodTo: to })
     .where(and(eq(P.id, paymentId), ne(P.status, "paid")))
     .returning();
   if (!p) return p0;
-  await db.update(T).set({ validUntil: to, billingFrequency: p.frequency, ...(Number(p.oneTimeAmount) > 0 ? { oneTimePaid: true } : {}) }).where(eq(T.id, t.id));
+  await db.update(T).set({ ...(p0.months > 0 ? { validUntil: to, billingFrequency: p.frequency } : {}), ...(Number(p.oneTimeAmount) > 0 ? { oneTimePaid: true } : {}) }).where(eq(T.id, t.id));
   return p;
 }
 

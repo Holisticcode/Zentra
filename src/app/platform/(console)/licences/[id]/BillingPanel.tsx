@@ -15,7 +15,7 @@ const FREQ = [
   { key: "five_year", label: "Every 5 years", price: "priceFiveYear" },
 ] as const;
 const METHODS = [["bank", "Bank transfer"], ["upi", "UPI"], ["cash", "Cash"], ["other", "Other"]] as const;
-const label = (k: string) => FREQ.find((x) => x.key === k)?.label ?? k;
+const label = (k: string) => (k === "one_time" ? "One-time cost" : FREQ.find((x) => x.key === k)?.label ?? k);
 const PAY = { ok: "Up to date", due: "Due soon", overdue: "Overdue", blocked: "Stopped, unpaid" } as const;
 
 /** Billing for one licence: how often and how much they pay, their payment page, and every payment so far. */

@@ -3,7 +3,7 @@ import { useState } from "react";
 
 type Option = { key: string; label: string; months: number; price: number };
 
-/** Pick how often to pay, enter a mobile number, and go to Cashfree's payment page. */
+/** Pick how often to pay, enter a mobile number, and go to Razorpay's payment page. */
 export function PayForm({ publicId, currency, options, online, defaultKey }: { publicId: string; currency: string; options: Option[]; online: boolean; defaultKey: string }) {
   const [freq, setFreq] = useState(options.some((o) => o.key === defaultKey) ? defaultKey : options[0]?.key ?? "");
   const [name, setName] = useState("");
@@ -52,11 +52,11 @@ export function PayForm({ publicId, currency, options, online, defaultKey }: { p
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-[13px] font-medium">Your name<input className={input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
-        <label className="block text-[13px] font-medium">Mobile number (10 digits)<input className={input} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" required /></label>
+        <label className="block text-[13px] font-medium">Mobile number (optional)<input className={input} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" /></label>
         <label className="block text-[13px] font-medium sm:col-span-2">Email for the receipt (optional)<input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
       </div>
       {error && <p className="text-[14px] text-danger">{error}</p>}
-      <button disabled={busy || !freq || phone.replace(/\D/g, "").length < 10} className="h-12 rounded-xl bg-brand px-5 text-[15px] font-semibold text-white disabled:opacity-50">
+      <button disabled={busy || !freq} className="h-12 rounded-xl bg-brand px-5 text-[15px] font-semibold text-white disabled:opacity-50">
         {busy ? "Opening payment page…" : "Pay now"}
       </button>
     </form>

@@ -24,9 +24,10 @@ export async function POST(req: NextRequest) {
     if (!pick) {
       const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, companies[0].id));
       const lic = licenceState(t);
+const pay = (process.env.APP_URL || "").replace(/\/$/, "") + "/pay/" + t.publicId;
       return { status: 403, authed: true, error: lic.status === "suspended"
         ? `${t.name}'s workspace is paused. Contact your Zentra provider.`
-        : `${t.name}'s Zentra licence ended on ${t.validUntil}. Contact your provider to renew it.` } as const;
+        : `${t.name}'s Zentra payment is overdue and the workspace has stopped. Please complete the payment to enjoy the services again: ${pay}` } as const;
     }
     await db.update(U).set({ lastLoginAt: new Date(), lastTenantId: pick.id }).where(eq(U.id, u.id));
     await db.update(schema.teamMembers).set({ lastLoginAt: new Date() }).where(eq(schema.teamMembers.userId, u.id));

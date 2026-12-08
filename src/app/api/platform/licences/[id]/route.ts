@@ -4,6 +4,7 @@ import { db, schema, withTenant } from "@/db";
 import { HttpError, audit, platformApi } from "@/lib/auth";
 import { validateLicence } from "@/lib/provision";
 import { todayISO } from "@/lib/licence";
+import { isFrequency } from "@/lib/billing";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,7 +23,27 @@ export const PATCH = platformApi<Ctx>(async (req, admin, { params }) => {
   const b = await req.json();
 
   // Pause from a date (today or later), optionally resuming on a later date.
-  if (b.pause) {
+  // How this company pays: frequency, currency, a price for each frequency, and bank details for transfers.
+if (b.billing) {
+const x = b.billing;
+if (!isFrequency(x.frequency)) throw new HttpError(400, "Pick a billing frequency.");
+const money = (v: unknown) => {
+if (v === "" || v === null || v === undefined) return null;
+const n = Number(v);
+if (!(n >= 0)) throw new HttpError(400, "Prices must be numbers.");
+return n.toFixed(2);
+};
+const currency = String(x.currency || "INR").trim().toUpperCase().slice(0, 3);
+await db.update(T).set({
+billingFrequency: x.frequency, billingCurrency: currency,
+priceMonthly: money(x.priceMonthly), priceQuarterly: money(x.priceQuarterly), priceYearly: money(x.priceYearly), priceFiveYear: money(x.priceFiveYear),
+bankDetails: String(x.bankDetails ?? "").trim() || null,
+}).where(eq(T.id, t.id));
+await audit(admin.name, "Updated billing", t.id, x.frequency + " in " + currency);
+return NextResponse.json({ ok: true });
+}
+
+if (b.pause) {
     const from = String(b.pause.from ?? ""), until = b.pause.until ? String(b.pause.until) : null;
     const reason = String(b.pause.reason ?? "").trim() || null;
     if (!DAY.test(from)) throw new HttpError(400, "Pick the date the pause starts.");

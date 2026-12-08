@@ -8,6 +8,7 @@ import { OneTimeSecret } from "@/components/OneTimeSecret";
 import type { getLicence } from "@/lib/platform";
 import { DeleteModal, PLANS, PasswordCell, PauseModal, pauseText } from "../../LicenceActions";
 import { Panel, StatusBadge, ago, fmtDay, validity } from "../../../kit";
+import { BillingPanel } from "./BillingPanel";
 
 type Data = NonNullable<Awaited<ReturnType<typeof getLicence>>>;
 type Secret = { title: string; who: string; email: string | null; password: string };
@@ -18,7 +19,7 @@ function addMonths(iso: string, m: number) {
   return base.toISOString().slice(0, 10);
 }
 
-export function LicenceDetail({ data, countries, hooks, today }: { data: Data; countries: string[]; hooks: { meta: string; google: string }; today: string }) {
+export function LicenceDetail({ data, countries, hooks, today, payUrl }: { data: Data; countries: string[]; hooks: { meta: string; google: string }; today: string; payUrl: string }) {
   const { tenant: t, row, people, audit } = data;
   const router = useRouter();
   const toast = useToast();
@@ -128,7 +129,9 @@ export function LicenceDetail({ data, countries, hooks, today }: { data: Data; c
         </Panel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <BillingPanel data={data} payUrl={payUrl} />
+
+<div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Panel title="Activity" sub="Changes made from the platform console.">
           <ul className="divide-y divide-line">
             {audit.map((a) => (

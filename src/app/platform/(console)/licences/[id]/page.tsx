@@ -12,6 +12,6 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
   const data = await platformPage(() => (Number.isInteger(id) ? getLicence(id) : Promise.resolve(null)));
   if (!data) notFound();
   const appUrl = (process.env.APP_URL || "").replace(/\/$/, "");
-  return <LicenceDetail data={JSON.parse(JSON.stringify(data))} countries={COUNTRIES} today={todayISO()}
+  return <LicenceDetail data={JSON.parse(JSON.stringify(data))} countries={COUNTRIES} today={todayISO()} payUrl={appUrl + "/pay/" + data.tenant.publicId}
     hooks={{ meta: `${appUrl}/api/webhooks/meta/${data.tenant.webhookToken}`, google: `${appUrl}/api/webhooks/google/${data.tenant.webhookToken}` }} />;
 }

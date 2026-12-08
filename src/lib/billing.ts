@@ -1,4 +1,4 @@
-// Licence billing: what each company pays, Cashfree payment links, and renewing a licence once it is paid.
+// Licence billing: what each company pays, Razorpay payment links, and renewing a licence once it is paid.
 // Everything here runs inside asSystem (platform context). Payments are platform data, never company data.
 import crypto from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
@@ -39,55 +39,55 @@ function plusMonths(iso: string, months: number) {
   return d.toISOString().slice(0, 10);
 }
 
-// ------------------------------------------------------------------ Cashfree
-export const cashfreeReady = () => !!(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY);
-const base = () => (process.env.CASHFREE_ENV === "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg");
+// ------------------------------------------------------------------ Razorpay
+// Payment Links: we make a link per payment, send the customer to its hosted page, and ask Razorpay whether it was paid.
+// The test or live mode follows the key (rzp_test_... or rzp_live_...), so there is no separate switch.
+export const gatewayReady = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 
-async function cf<R>(path: string, init: RequestInit = {}): Promise<R> {
-  const r = await fetch(base() + path, {
+async function rz<R>(path: string, init: RequestInit = {}): Promise<R> {
+  const auth = Buffer.from((process.env.RAZORPAY_KEY_ID || "") + ":" + (process.env.RAZORPAY_KEY_SECRET || "")).toString("base64");
+  const r = await fetch("https://api.razorpay.com/v1" + path, {
     ...init,
     cache: "no-store",
-    headers: {
-      "content-type": "application/json",
-      "x-client-id": process.env.CASHFREE_APP_ID || "",
-      "x-client-secret": process.env.CASHFREE_SECRET_KEY || "",
-      "x-api-version": process.env.CASHFREE_API_VERSION || "2025-01-01",
-    },
+    headers: { "content-type": "application/json", authorization: "Basic " + auth },
   });
-  const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!r.ok) throw new HttpError(502, "Cashfree said: " + String(j.message || j.error_description || r.status));
+  const j = (await r.json().catch(() => ({}))) as { error?: { description?: string } };
+  if (!r.ok) throw new HttpError(502, "Razorpay said: " + String(j.error?.description || r.status));
   return j as R;
 }
 
-/** Starts a payment for one frequency: saves a pending payment and returns Cashfree's hosted payment page. */
+/** Starts a payment for one frequency: saves a pending payment and returns Razorpay's hosted payment page. */
 export async function createPaymentLink(t: Tenant, freq: Frequency, who: { name: string; email: string; phone: string }) {
   const price = priceFor(t, freq);
   if (!price || price <= 0) throw new HttpError(400, "That option isn't available for this company. Ask your provider.");
-  const digits = who.phone.replace(/\D/g, "");
-  if (digits.length < 10) throw new HttpError(400, "Enter a 10-digit mobile number.");
-  const phone = digits.slice(-10);
   const email = who.email.trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "That email address doesn't look right.");
+  const digits = who.phone.replace(/\D/g, "");
+  // Our own id for this payment. It goes to Razorpay as the reference_id and comes back in the webhook.
   const linkId = "zl_" + crypto.randomBytes(8).toString("hex");
   const { months, label } = FREQUENCIES[freq];
-  await db.insert(P).values({ licenceId: t.id, frequency: freq, months, amount: price.toFixed(2), currency: t.billingCurrency, method: "cashfree", status: "pending", linkId });
-  const app = appUrl();
-  const meta: Record<string, string> = { return_url: app + "/pay/" + t.publicId + "?link=" + linkId };
-  if (app.startsWith("https://")) meta.notify_url = app + "/api/webhooks/cashfree";
+  await db.insert(P).values({ licenceId: t.id, frequency: freq, months, amount: price.toFixed(2), currency: t.billingCurrency, method: "razorpay", status: "pending", linkId });
+  const customer: Record<string, string> = { name: (who.name.trim() || t.name).slice(0, 100) };
+  if (email) customer.email = email;
+  if (digits.length >= 10) customer.contact = "+91" + digits.slice(-10);
   const body = {
-    link_id: linkId,
-    link_amount: Number(price.toFixed(2)),
-    link_currency: t.billingCurrency,
-    link_purpose: ("Zentra licence, " + t.name + ", " + label).slice(0, 500),
-    customer_details: { customer_name: (who.name.trim() || t.name).slice(0, 100), customer_phone: phone, ...(email ? { customer_email: email } : {}) },
-    link_meta: meta,
-    link_notify: { send_sms: false, send_email: false },
+    amount: Math.round(price * 100), // paise (or the smallest unit of the currency)
+    currency: t.billingCurrency,
+    accept_partial: false,
+    reference_id: linkId,
+    description: ("Zentra licence, " + t.name + ", " + label).slice(0, 2000),
+    customer,
+    notify: { sms: false, email: false },
+    reminder_enable: false,
+    callback_url: appUrl() + "/pay/" + t.publicId + "?link=" + linkId,
+    callback_method: "get",
   };
   try {
-    const r = await cf<{ link_url?: string }>("/links", { method: "POST", body: JSON.stringify(body) });
-    if (!r.link_url) throw new HttpError(502, "Cashfree didn't return a payment link.");
-    await db.update(P).set({ linkUrl: r.link_url }).where(eq(P.linkId, linkId));
-    return { url: r.link_url, linkId };
+    const r = await rz<{ id?: string; short_url?: string }>("/payment_links", { method: "POST", body: JSON.stringify(body) });
+    if (!r.id || !r.short_url) throw new HttpError(502, "Razorpay didn't return a payment link.");
+    // reference keeps Razorpay's own link id (plink_...), which we need to ask whether it was paid.
+    await db.update(P).set({ linkUrl: r.short_url, reference: r.id }).where(eq(P.linkId, linkId));
+    return { url: r.short_url, linkId };
   } catch (e) {
     await db.delete(P).where(and(eq(P.linkId, linkId), eq(P.status, "pending")));
     throw e;
@@ -95,23 +95,24 @@ export async function createPaymentLink(t: Tenant, freq: Frequency, who: { name:
 }
 
 /**
- * Asks Cashfree whether a link we made has been paid, and renews the licence if so. The webhook and the page the
+ * Asks Razorpay whether a link we made has been paid, and renews the licence if so. The webhook and the page the
  * customer returns to both call this, so we never trust a request's own claim that it was paid.
  */
 export async function confirmLink(linkId: string) {
   const [p] = await db.select().from(P).where(eq(P.linkId, linkId));
   if (!p) return null;
-  if (p.status === "paid") return p;
-  const l = await cf<{ link_status?: string; link_amount_paid?: number | string }>("/links/" + encodeURIComponent(linkId));
-  const paid = l.link_status === "PAID" || (Number(l.link_amount_paid ?? 0) > 0 && Number(l.link_amount_paid) >= Number(p.amount));
+  if (p.status === "paid" || !p.reference) return p;
+  const l = await rz<{ status?: string; amount_paid?: number }>("/payment_links/" + encodeURIComponent(p.reference));
+  const need = Math.round(Number(p.amount) * 100);
+  const paid = l.status === "paid" || (Number(l.amount_paid ?? 0) > 0 && Number(l.amount_paid) >= need);
   return paid ? applyPayment(p.id) : p;
 }
 
-/** Cashfree signs the raw body: base64(HMAC-SHA256(secret, timestamp + body)). */
-export function webhookValid(raw: string, timestamp: string | null, signature: string | null) {
-  const secret = process.env.CASHFREE_SECRET_KEY;
-  if (!secret || !timestamp || !signature) return false;
-  const want = Buffer.from(crypto.createHmac("sha256", secret).update(timestamp + raw).digest("base64"));
+/** Razorpay signs the raw body: hex(HMAC-SHA256(webhook secret, body)). The webhook secret is set in the Razorpay dashboard. */
+export function webhookValid(raw: string, signature: string | null) {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret || !signature) return false;
+  const want = Buffer.from(crypto.createHmac("sha256", secret).update(raw).digest("hex"));
   const got = Buffer.from(signature);
   return want.length === got.length && crypto.timingSafeEqual(want, got);
 }

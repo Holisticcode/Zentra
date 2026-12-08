@@ -26,7 +26,7 @@ export function BillingPanel({ data, payUrl }: { data: Data; payUrl: string }) {
   const [f, setF] = useState({
     frequency: t.billingFrequency, currency: t.billingCurrency,
     priceMonthly: t.priceMonthly ?? "", priceQuarterly: t.priceQuarterly ?? "", priceYearly: t.priceYearly ?? "", priceFiveYear: t.priceFiveYear ?? "",
-    bankDetails: t.bankDetails ?? "",
+    bankDetails: t.bankDetails ?? "", oneTimeCost: t.oneTimeCost ?? "", oneTimeLabel: t.oneTimeLabel ?? "",
   });
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -52,6 +52,11 @@ export function BillingPanel({ data, payUrl }: { data: Data; payUrl: string }) {
             <div key={x.key}><Label>{x.label} price</Label>
               <Input type="number" min={0} step="0.01" value={String(f[x.price] ?? "")} onChange={(e) => setF({ ...f, [x.price]: e.target.value })} placeholder="Not offered" /></div>
           ))}
+          <div><Label hint="Optional. Leave blank for none">One-time cost</Label>
+            <Input type="number" min={0} step="0.01" value={String(f.oneTimeCost ?? "")} onChange={(e) => setF({ ...f, oneTimeCost: e.target.value })} placeholder="None" /></div>
+          <div><Label hint="Shown to the client">One-time cost for</Label>
+            <Input value={f.oneTimeLabel} maxLength={80} onChange={(e) => setF({ ...f, oneTimeLabel: e.target.value })} placeholder="Setup and onboarding" /></div>
+          {t.oneTimeCost && Number(t.oneTimeCost) > 0 && <p className="text-[12.5px] text-ink-3 sm:col-span-2">One-time cost: {t.oneTimePaid ? "paid" : "not paid yet. It is added to their first online payment."}</p>}
           <div className="sm:col-span-2"><Label hint="Shown on their payment page">Bank details for transfers</Label>
             <textarea value={f.bankDetails} onChange={(e) => setF({ ...f, bankDetails: e.target.value })} rows={3} placeholder={"Account name\nAccount number / IFSC or BSB\nBank"}
               className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px] outline-none focus:border-[#5B47E0]" /></div>
@@ -85,13 +90,13 @@ export function BillingPanel({ data, payUrl }: { data: Data; payUrl: string }) {
           </ul>
         </div>
       </div>
-      {recording && <RecordModal open onClose={() => setRecording(false)} id={t.id} defaultFreq={t.billingFrequency} priceOf={priceOf} onDone={(until) => { setRecording(false); toast(until ? "Payment recorded. Valid until " + until : "Payment recorded"); router.refresh(); }} />}
+      {recording && <RecordModal open onClose={() => setRecording(false)} id={t.id} defaultFreq={t.billingFrequency} priceOf={priceOf} oneTimeDue={!t.oneTimePaid && Number(t.oneTimeCost ?? 0) > 0 ? Number(t.oneTimeCost) : 0} onDone={(until) => { setRecording(false); toast(until ? "Payment recorded. Valid until " + until : "Payment recorded"); router.refresh(); }} />}
     </Panel>
   );
 }
 
-function RecordModal({ open, onClose, id, defaultFreq, priceOf, onDone }: { open: boolean; onClose: () => void; id: number; defaultFreq: string; priceOf: (k: string) => string; onDone: (until: string | null) => void }) {
-  const [r, setR] = useState({ frequency: defaultFreq, amount: priceOf(defaultFreq), method: "bank", reference: "", paidOn: new Date().toISOString().slice(0, 10), note: "" });
+function RecordModal({ open, onClose, id, defaultFreq, priceOf, oneTimeDue, onDone }: { open: boolean; onClose: () => void; id: number; defaultFreq: string; priceOf: (k: string) => string; oneTimeDue: number; onDone: (until: string | null) => void }) {
+  const [r, setR] = useState({ frequency: defaultFreq, amount: priceOf(defaultFreq), includesOneTime: false, method: "bank", reference: "", paidOn: new Date().toISOString().slice(0, 10), note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submit = async () => {
@@ -108,6 +113,12 @@ function RecordModal({ open, onClose, id, defaultFreq, priceOf, onDone }: { open
         <div><Label>Period paid for</Label>
           <Select value={r.frequency} onChange={(e) => setR({ ...r, frequency: e.target.value, amount: priceOf(e.target.value) || r.amount })}>{FREQ.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></div>
         <div><Label>Amount received</Label><Input type="number" min={0} step="0.01" value={r.amount} onChange={(e) => setR({ ...r, amount: e.target.value })} /></div>
+        {oneTimeDue > 0 && (
+          <label className="flex items-center gap-2 text-[13.5px] sm:col-span-2">
+            <input type="checkbox" checked={r.includesOneTime} onChange={(e) => { const on = e.target.checked; const base = Number(priceOf(r.frequency) || 0); setR({ ...r, includesOneTime: on, amount: base ? String(base + (on ? oneTimeDue : 0)) : r.amount }); }} />
+            This payment includes the one-time cost ({oneTimeDue.toLocaleString("en-IN", { maximumFractionDigits: 2 })})
+          </label>
+        )}
         <div><Label>How</Label><Select value={r.method} onChange={(e) => setR({ ...r, method: e.target.value })}>{METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></div>
         <div><Label>Received on</Label><Input type="date" value={r.paidOn} onChange={(e) => setR({ ...r, paidOn: e.target.value })} /></div>
         <div className="sm:col-span-2"><Label hint="Bank reference, UTR…">Reference</Label><Input value={r.reference} onChange={(e) => setR({ ...r, reference: e.target.value })} /></div>

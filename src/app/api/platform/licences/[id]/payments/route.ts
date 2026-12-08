@@ -18,7 +18,7 @@ export const POST = platformApi<Ctx>(async (req, admin, { params }) => {
   const method = ["bank", "cash", "upi", "other"].includes(String(b.method)) ? String(b.method) : "bank";
   const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(b.paidOn ?? "")) ? String(b.paidOn) : undefined;
   const p = await recordManualPayment(t, {
-    frequency: b.frequency, amount, method, paidOn, by: admin.name,
+    frequency: b.frequency, amount, method, paidOn, by: admin.name, includesOneTime: b.includesOneTime === true,
     reference: b.reference ? String(b.reference).slice(0, 200) : undefined, note: b.note ? String(b.note).slice(0, 500) : undefined,
   });
   await audit(admin.name, "Recorded a payment", t.id, FREQUENCIES[b.frequency as keyof typeof FREQUENCIES].label + " " + amount.toFixed(2) + " " + t.billingCurrency + " by " + method + (p?.periodTo ? ", now valid until " + p.periodTo : ""));

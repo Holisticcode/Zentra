@@ -38,6 +38,9 @@ await db.update(T).set({
 billingFrequency: x.frequency, billingCurrency: currency,
 priceMonthly: money(x.priceMonthly), priceQuarterly: money(x.priceQuarterly), priceYearly: money(x.priceYearly), priceFiveYear: money(x.priceFiveYear),
 bankDetails: String(x.bankDetails ?? "").trim() || null,
+oneTimeCost: money(x.oneTimeCost), oneTimeLabel: String(x.oneTimeLabel ?? "").trim().slice(0, 80) || null,
+// A changed amount is a new charge, so it is unpaid again.
+...(money(x.oneTimeCost) !== (t.oneTimeCost === null ? null : Number(t.oneTimeCost).toFixed(2)) ? { oneTimePaid: false } : {}),
 }).where(eq(T.id, t.id));
 await audit(admin.name, "Updated billing", t.id, x.frequency + " in " + currency);
 return NextResponse.json({ ok: true });

@@ -24,6 +24,9 @@ export function priceFor(t: Tenant, f: Frequency): number | null {
   return v === null || v === undefined || v === "" ? null : Number(v);
 }
 
+/** The one-time cost still waiting to be paid (0 when none is set or it has been paid). */
+export const oneTimeDue = (t: Tenant) => (!t.oneTimePaid && t.oneTimeCost && Number(t.oneTimeCost) > 0 ? Number(t.oneTimeCost) : 0);
+
 const appUrl = () => (process.env.APP_URL || "").replace(/\/$/, "");
 /** The company's own payment page. Nobody has to sign in to open it (a stopped workspace can't sign in). */
 export const payUrl = (t: { publicId: string }) => appUrl() + "/pay/" + t.publicId;
@@ -58,15 +61,17 @@ async function rz<R>(path: string, init: RequestInit = {}): Promise<R> {
 
 /** Starts a payment for one frequency: saves a pending payment and returns Razorpay's hosted payment page. */
 export async function createPaymentLink(t: Tenant, freq: Frequency, who: { name: string; email: string; phone: string }) {
-  const price = priceFor(t, freq);
-  if (!price || price <= 0) throw new HttpError(400, "That option isn't available for this company. Ask your provider.");
+  const base = priceFor(t, freq);
+  if (!base || base <= 0) throw new HttpError(400, "That option isn't available for this company. Ask your provider.");
+  const oneTime = oneTimeDue(t);
+  const price = base + oneTime; // the first payment carries the one-time cost
   const email = who.email.trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "That email address doesn't look right.");
   const digits = who.phone.replace(/\D/g, "");
   // Our own id for this payment. It goes to Razorpay as the reference_id and comes back in the webhook.
   const linkId = "zl_" + crypto.randomBytes(8).toString("hex");
   const { months, label } = FREQUENCIES[freq];
-  await db.insert(P).values({ licenceId: t.id, frequency: freq, months, amount: price.toFixed(2), currency: t.billingCurrency, method: "razorpay", status: "pending", linkId });
+  await db.insert(P).values({ licenceId: t.id, frequency: freq, months, amount: price.toFixed(2), oneTimeAmount: oneTime.toFixed(2), currency: t.billingCurrency, method: "razorpay", status: "pending", linkId });
   const customer: Record<string, string> = { name: (who.name.trim() || t.name).slice(0, 100) };
   if (email) customer.email = email;
   if (digits.length >= 10) customer.contact = "+91" + digits.slice(-10);
@@ -75,7 +80,7 @@ export async function createPaymentLink(t: Tenant, freq: Frequency, who: { name:
     currency: t.billingCurrency,
     accept_partial: false,
     reference_id: linkId,
-    description: ("Zentra licence, " + t.name + ", " + label).slice(0, 2000),
+    description: ("Zentra licence, " + t.name + ", " + label + (oneTime ? " + " + (t.oneTimeLabel || "one-time cost") : "")).slice(0, 2000),
     customer,
     notify: { sms: false, email: false },
     reminder_enable: false,
@@ -135,14 +140,15 @@ export async function applyPayment(paymentId: string, paidOn?: string) {
     .where(and(eq(P.id, paymentId), ne(P.status, "paid")))
     .returning();
   if (!p) return p0;
-  await db.update(T).set({ validUntil: to, billingFrequency: p.frequency }).where(eq(T.id, t.id));
+  await db.update(T).set({ validUntil: to, billingFrequency: p.frequency, ...(Number(p.oneTimeAmount) > 0 ? { oneTimePaid: true } : {}) }).where(eq(T.id, t.id));
   return p;
 }
 
 /** A payment received outside Razorpay (bank transfer, cash, UPI): recorded by a platform admin, and renews the licence. */
-export async function recordManualPayment(t: Tenant, x: { frequency: Frequency; amount: number; method: string; reference?: string; note?: string; paidOn?: string; by: string }) {
+export async function recordManualPayment(t: Tenant, x: { frequency: Frequency; amount: number; method: string; reference?: string; note?: string; paidOn?: string; by: string; includesOneTime?: boolean }) {
+  const oneTime = x.includesOneTime ? oneTimeDue(t) : 0;
   const [row] = await db.insert(P).values({
-    licenceId: t.id, frequency: x.frequency, months: FREQUENCIES[x.frequency].months, amount: x.amount.toFixed(2), currency: t.billingCurrency,
+    licenceId: t.id, frequency: x.frequency, months: FREQUENCIES[x.frequency].months, amount: x.amount.toFixed(2), oneTimeAmount: oneTime.toFixed(2), currency: t.billingCurrency,
     method: x.method, status: "pending", reference: x.reference?.trim() || null, note: x.note?.trim() || null, recordedBy: x.by,
   }).returning();
   return applyPayment(row.id, x.paidOn);

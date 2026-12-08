@@ -25,14 +25,26 @@ export async function listLicences() {
     LEFT JOIN LATERAL (SELECT name, last_login_at FROM zentra_team_members m WHERE m.tenant_id = t.id AND m.last_login_at IS NOT NULL ORDER BY last_login_at DESC LIMIT 1) l ON true
   `);
   const extra = new Map(res.rows.map((r) => [r.id, r]));
+// Each licence's latest paid payment and how much it has paid in total.
+const paid = await db.execute<{ licence_id: number; amount: string; currency: string; frequency: string; paid_at: string; total: string }>(sql`
+SELECT DISTINCT ON (p.licence_id) p.licence_id, p.amount, p.currency, p.frequency, p.paid_at,
+  (SELECT coalesce(sum(x.amount), 0) FROM zentra_licence_payments x WHERE x.licence_id = p.licence_id AND x.status = 'paid') AS total
+FROM zentra_licence_payments p WHERE p.status = 'paid' ORDER BY p.licence_id, p.paid_at DESC
+`);
+const lastPaid = new Map(paid.rows.map((r) => [r.licence_id, r]));
   const tenants = await db.select().from(schema.tenants).orderBy(schema.tenants.name);
   return tenants.map((t) => {
     const x = extra.get(t.id)!;
+const lp = lastPaid.get(t.id);
     return {
       id: t.id, name: t.name, licenceKey: t.licenceKey, country: t.country, plan: t.plan, maxUsers: t.maxUsers,
       validUntil: t.validUntil, createdAt: t.createdAt.toISOString(), notes: t.notes,
       pausedFrom: t.pausedFrom, pausedUntil: t.pausedUntil, pauseReason: t.pauseReason,
       ...licenceState(t),
+billing: {
+frequency: t.billingFrequency, currency: t.billingCurrency, totalPaid: Number(lp?.total ?? 0),
+lastPaid: lp ? { amount: Number(lp.amount), currency: lp.currency, frequency: lp.frequency, at: new Date(lp.paid_at).toISOString() } : null,
+},
       users: x.users, members: x.members, leads: x.leads, leads30: x.leads30, active30: x.active30,
       owner: x.owner_email ? { id: x.owner_id!, name: x.owner_name!, email: x.owner_email, viewable: !!x.owner_viewable } : null,
       lastLogin: x.last_at ? { name: x.last_name!, at: new Date(x.last_at).toISOString() } : null,
@@ -47,8 +59,9 @@ export async function getLicence(id: number) {
   const people = await db.select({ id: M.id, name: M.name, email: M.email, role: M.role, canLogin: M.canLogin, active: M.active, lastLoginAt: M.lastLoginAt, createdAt: M.createdAt, viewable: sql<boolean>`${schema.users.passwordEnc} is not null` })
     .from(M).leftJoin(schema.users, eq(schema.users.id, M.userId)).where(eq(M.tenantId, id)).orderBy(M.createdAt);
   const audit = await db.select().from(schema.auditLog).where(eq(schema.auditLog.tenantId, id)).orderBy(desc(schema.auditLog.at)).limit(25);
-  const [row] = (await listLicences()).filter((l) => l.id === id);
-  return { tenant: t, row, people, audit };
+  const payments = await db.select().from(schema.licencePayments).where(eq(schema.licencePayments.licenceId, id)).orderBy(desc(schema.licencePayments.createdAt)).limit(100);
+const [row] = (await listLicences()).filter((l) => l.id === id);
+  return { tenant: t, row, people, audit, payments };
 }
 
 /** Everything one company has, as JSON. Read through that company's own restricted context. */

@@ -11,12 +11,22 @@ import { LicenceIcons, PLANS, PasswordCell, pauseText } from "./LicenceActions";
 
 export { PLANS };
 
+const PAY = {
+  ok: { label: "Up to date", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  due: { label: "Due soon", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  overdue: { label: "Overdue", cls: "bg-rose-500/10 text-rose-700 dark:text-rose-400" },
+  blocked: { label: "Stopped, unpaid", cls: "bg-rose-600 text-white" },
+} as const;
+const FREQ_LABEL: Record<string, string> = { monthly: "Monthly", quarterly: "Quarterly", yearly: "Yearly", five_year: "Every 5 years" };
+const money = (n: number, cur: string) => cur + " " + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
 type Filter = "all" | StatusKey;
 type Secret = { title: string; who: string; email: string | null; password: string };
 
 export function LicencesView({ rows, countries, defaultUntil, today }: { rows: LicenceRow[]; countries: string[]; defaultUntil: string; today: string }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+const [pay, setPay] = useState("all");
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<Secret | null>(null);
   const router = useRouter();
@@ -36,6 +46,7 @@ export function LicencesView({ rows, countries, defaultUntil, today }: { rows: L
 
   const shown = rows.filter((r) => {
     if (filter !== "all" && r.status !== filter) return false;
+if (pay !== "all" && r.payment !== pay) return false;
     const s = q.trim().toLowerCase();
     return !s || [r.name, r.licenceKey, r.owner?.email, r.owner?.name, r.country, r.plan].some((v) => v?.toLowerCase().includes(s));
   });
@@ -70,12 +81,20 @@ export function LicencesView({ rows, countries, defaultUntil, today }: { rows: L
           <option value="expired">Expired</option>
           <option value="suspended">Paused</option>
         </select>
-        {(q || filter !== "all") && <span className="text-sm text-ink-2">{shown.length} of {rows.length}</span>}
+        <select aria-label="Payment" value={pay} onChange={(e) => setPay(e.target.value)}
+className="h-12 rounded-full border border-line bg-surface px-5 text-[15px] outline-none focus:border-[#5B47E0]">
+<option value="all">All payments</option>
+<option value="ok">Up to date</option>
+<option value="due">Due soon (yellow)</option>
+<option value="overdue">Overdue (red)</option>
+<option value="blocked">Stopped, unpaid</option>
+</select>
+{(q || filter !== "all" || pay !== "all") && <span className="text-sm text-ink-2">{shown.length} of {rows.length}</span>}
       </div>
 
       <div className="overflow-hidden rounded-[26px] border border-line bg-surface shadow-[0_1px_2px_rgb(23_32_51/0.04)]">
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[1240px] text-left">
+          <table className="w-full min-w-[1480px] text-left">
             <thead>
               <tr className="bg-[#EEF3F6] text-[13px] font-semibold uppercase tracking-[0.06em] text-[#4A6A7C] dark:bg-surface-2 dark:text-ink-2">
                 <th className="py-4 pl-6 pr-3">Licence</th>
@@ -85,6 +104,7 @@ export function LicencesView({ rows, countries, defaultUntil, today }: { rows: L
                 <th className="px-3">Users</th>
                 <th className="px-3">Leads</th>
                 <th className="px-3">Valid until</th>
+<th className="px-3">Payment</th>
                 <th className="sticky right-0 bg-[#EEF3F6] py-4 pl-3 pr-6 dark:bg-surface-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -124,7 +144,12 @@ export function LicencesView({ rows, countries, defaultUntil, today }: { rows: L
                     </span>
                     {r.pauseScheduled && <span className="block text-[13px] font-medium text-amber-700 dark:text-amber-400">{pauseText(r)}</span>}
                   </td>
-                  <td className="sticky right-0 bg-surface py-5 pl-3 pr-6 shadow-[-12px_0_12px_-12px_rgb(23_32_51/0.18)] group-hover/row:bg-surface-2">
+                  <td className="px-3">
+<span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold", PAY[r.payment].cls)}>{PAY[r.payment].label}</span>
+<span className="block text-[14px] text-ink-2">{FREQ_LABEL[r.billing.frequency] ?? r.billing.frequency}</span>
+<span className="block text-[13px] text-ink-3">{r.billing.lastPaid ? "Paid " + money(r.billing.lastPaid.amount, r.billing.lastPaid.currency) + " on " + fmtDay(r.billing.lastPaid.at) : "No payment recorded"}</span>
+</td>
+<td className="sticky right-0 bg-surface py-5 pl-3 pr-6 shadow-[-12px_0_12px_-12px_rgb(23_32_51/0.18)] group-hover/row:bg-surface-2">
                     <div className="flex items-center justify-end gap-0.5">
                       <Link href={`/platform/licences/${r.id}`} className="mr-1 rounded-full bg-[#3E6A8A] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#335b77]">Open</Link>
                       <LicenceIcons row={r} countries={countries} today={today} />
@@ -133,7 +158,7 @@ export function LicencesView({ rows, countries, defaultUntil, today }: { rows: L
                 </tr>
               ))}
               {!shown.length && (
-                <tr><td colSpan={8} className="px-6 py-14 text-center text-ink-2">
+                <tr><td colSpan={9} className="px-6 py-14 text-center text-ink-2">
                   {rows.length ? "No licences match. Clear the search or status filter." : "No companies yet. Create the first licence to give a company its own Zentra workspace."}
                 </td></tr>
               )}

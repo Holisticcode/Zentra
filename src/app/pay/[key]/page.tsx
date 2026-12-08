@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { asSystem, db, schema } from "@/db";
-import { FREQUENCIES, cashfreeReady, confirmLink, priceFor, type Frequency } from "@/lib/billing";
+import { FREQUENCIES, gatewayReady, confirmLink, priceFor, type Frequency } from "@/lib/billing";
 import { licenceState } from "@/lib/licence";
 import { PayForm } from "./PayForm";
 
@@ -58,7 +58,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
           {link && <p className="rounded-2xl border border-line bg-surface-2 p-4 text-[14px]">We haven&apos;t had confirmation of that payment yet. If you have just paid, wait a minute and refresh this page.</p>}
           <p className={"rounded-2xl border p-4 text-[15px] font-medium " + tone}>{line}</p>
           {t.status === "suspended" && <p className="text-[14px] text-ink-2">This workspace is paused by your provider. Contact them if you think that is a mistake.</p>}
-          <PayForm publicId={t.publicId} currency={t.billingCurrency} options={options} online={cashfreeReady()} defaultKey={t.billingFrequency} />
+          <PayForm publicId={t.publicId} currency={t.billingCurrency} options={options} online={gatewayReady()} defaultKey={t.billingFrequency} />
         </>
       )}
       {t.bankDetails && (

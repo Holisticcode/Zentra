@@ -11,7 +11,7 @@ import path from "node:path";
 import { Client } from "pg";
 
 // Company tables are every zentra_ table with a tenant_id column (the audit log is platform-only).
-const PLATFORM_TABLES = ["tenants", "platform_admins", "audit_log", "migrations", "users"];
+const PLATFORM_TABLES = ["tenants", "platform_admins", "audit_log", "migrations", "users", "licence_payments"];
 
 async function main() {
   const db = new Client({ connectionString: process.env.DATABASE_URL });

@@ -15,7 +15,7 @@ const FREQ = [
   { key: "five_year", label: "Every 5 years", price: "priceFiveYear" },
 ] as const;
 const METHODS = [["bank", "Bank transfer"], ["upi", "UPI"], ["cash", "Cash"], ["other", "Other"]] as const;
-const label = (k: string) => (k === "one_time" ? "One-time cost" : FREQ.find((x) => x.key === k)?.label ?? k);
+const label = (k: string) => (k === "one_time" ? "One-time cost" : k === "custom" ? "Custom dates" : FREQ.find((x) => x.key === k)?.label ?? k);
 const PAY = { ok: "Up to date", due: "Due soon", overdue: "Overdue", blocked: "Stopped, unpaid" } as const;
 
 /** Billing for one licence: how often and how much they pay, their payment page, and every payment so far. */
@@ -83,6 +83,8 @@ export function BillingPanel({ data, payUrl }: { data: Data; payUrl: string }) {
                 <span className={"ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-semibold " + (p.status === "paid" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/15 text-amber-700")}>{p.status === "paid" ? "Paid" : "Waiting"}</span>
                 <span className="basis-full text-[12.5px] text-ink-3">
                   {p.paidAt ? "Paid " + fmtDay(p.paidAt) : "Started " + fmtDay(p.createdAt)}{p.periodTo ? " · covers until " + fmtDay(p.periodTo) : ""}{p.reference ? " · ref " + p.reference : ""}{p.recordedBy ? " · by " + p.recordedBy : ""}
+                  {p.status === "paid" && p.nexoraStatus === "sent" ? " · in Nexora" + (p.nexoraRef ? " as " + p.nexoraRef : "") : ""}
+                  {p.status === "paid" && p.nexoraStatus === "failed" ? " · not in Nexora yet (" + (p.nexoraError || "will retry") + ")" : ""}
                 </span>
               </li>
             ))}
@@ -96,7 +98,7 @@ export function BillingPanel({ data, payUrl }: { data: Data; payUrl: string }) {
 }
 
 function RecordModal({ open, onClose, id, defaultFreq, priceOf, oneTimeDue, onDone }: { open: boolean; onClose: () => void; id: number; defaultFreq: string; priceOf: (k: string) => string; oneTimeDue: number; onDone: (until: string | null) => void }) {
-  const [r, setR] = useState({ frequency: defaultFreq, amount: priceOf(defaultFreq), includesOneTime: false, method: "bank", reference: "", paidOn: new Date().toISOString().slice(0, 10), note: "" });
+  const [r, setR] = useState({ frequency: defaultFreq, customUntil: "", amount: priceOf(defaultFreq), includesOneTime: false, method: "bank", reference: "", paidOn: new Date().toISOString().slice(0, 10), note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submit = async () => {
@@ -107,11 +109,12 @@ function RecordModal({ open, onClose, id, defaultFreq, priceOf, oneTimeDue, onDo
   };
   return (
     <Modal open={open} onClose={onClose} title="Record a payment received" width={460}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || r.amount === ""} onClick={submit}>{busy ? "Saving…" : "Mark paid and renew"}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || r.amount === "" || (r.frequency === "custom" && !r.customUntil)} onClick={submit}>{busy ? "Saving…" : "Mark paid and renew"}</Button></>}>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <p className="text-sm text-ink-2 sm:col-span-2">Use this when they paid by bank transfer, cash or UPI. The workspace starts again and the valid-until date moves forward by the period you pick.</p>
+        <p className="text-sm text-ink-2 sm:col-span-2">Use this when they paid by bank transfer, cash or UPI. The workspace starts again and the valid-until date moves forward by the period you pick, or to the date you pick for custom dates. The payment is also saved in Nexora.</p>
         <div><Label>Period paid for</Label>
-          <Select value={r.frequency} onChange={(e) => setR({ ...r, frequency: e.target.value, amount: priceOf(e.target.value) || r.amount })}>{FREQ.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></div>
+          <Select value={r.frequency} onChange={(e) => setR({ ...r, frequency: e.target.value, amount: priceOf(e.target.value) || r.amount })}>{FREQ.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}<option value="custom">Custom dates</option></Select></div>
+        {r.frequency === "custom" && <div className="sm:col-span-2"><Label hint="The licence end date moves to this date">Paid until</Label><Input type="date" value={r.customUntil} onChange={(e) => setR({ ...r, customUntil: e.target.value })} /></div>}
         <div><Label>Amount received</Label><Input type="number" min={0} step="0.01" value={r.amount} onChange={(e) => setR({ ...r, amount: e.target.value })} /></div>
         {oneTimeDue > 0 && (
           <label className="flex items-center gap-2 text-[13.5px] sm:col-span-2">

@@ -93,5 +93,18 @@ export function startJobs() {
   };
   setTimeout(backups, 5 * 60_000);
   setInterval(backups, 60 * 60_000);
+  // Licence billing: the "make the Zentra payment" to-dos, and payments that haven't reached Nexora yet.
+  let billing = false;
+  const billingJob = async () => {
+    if (billing) return;
+    billing = true;
+    try {
+      const { paymentTodos, retryNexora } = await import("./billing");
+      await asSystem(async () => { await paymentTodos(); await retryNexora(); });
+    } catch (e) { console.error("[billing]", e); }
+    finally { billing = false; }
+  };
+  setTimeout(billingJob, 60_000);
+  setInterval(billingJob, 15 * 60_000);
   void or; void isNotNull;
 }

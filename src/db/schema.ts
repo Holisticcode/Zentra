@@ -103,6 +103,11 @@ recordedBy: text("recorded_by"),
 periodFrom: date("period_from", { mode: "string" }),
 periodTo: date("period_to", { mode: "string" }),
 paidAt: ts("paid_at"),
+customUntil: date("custom_until", { mode: "string" }), // frequency "custom": the new valid-until date
+nexoraStatus: text("nexora_status"), // null = to send | sent | failed | skipped
+nexoraRef: text("nexora_ref"),
+nexoraError: text("nexora_error"),
+nexoraTries: integer("nexora_tries").notNull().default(0),
 createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -558,6 +563,7 @@ export const todos = pgTable("todos", {
   dueDate: date("due_date", { mode: "string" }), remarks: text("remarks"), critical: boolean("critical").notNull().default(false),
   status: text("status").notNull().default("open"), doneAt: ts("done_at"),
   remindAt: ts("remind_at"), remindedAt: ts("reminded_at"),
+  autoKey: text("auto_key"), // set on to-dos Zentra makes itself (e.g. "zentra-pay:2026-12-31:<member>")
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 

@@ -7,6 +7,8 @@ import { listTasks } from "@/lib/tasks";
 import { calendarItems } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { CALL_OUTCOMES, CLOSED_STAGES, STAGES } from "@/lib/constants";
+import { licenceState } from "@/lib/licence";
+import { payUrl } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -50,5 +52,7 @@ export const GET = tenantApi(async (_req, me) => {
       id: c.id, fullName: c.fullName, stage: c.stage, phone: c.phone, email: c.email, course: c.course, source: c.source, createdAt: c.createdAt, nextFollowUp: c.nextFollowUp,
     })) : [],
     today,
+    // Same as the website's top banner: due = yellow (5 days before), overdue = red (5 days after, then it stops).
+    licence: (() => { const l = licenceState(me.tenant); return { payment: l.payment, daysLeft: l.daysLeft, graceLeft: l.graceLeft, validUntil: me.tenant.validUntil, payUrl: payUrl(me.tenant) }; })(),
   });
 });

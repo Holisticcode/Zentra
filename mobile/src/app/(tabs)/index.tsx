@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { Pressable, View } from 'react-native';
 import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +40,9 @@ export default function HomeTab() {
         </Pressable>
       </View>
       <Text v="hero">{greeting()}, {first}</Text>
+
+      {/* Licence payment due (yellow) or overdue (red), the same as the website's top banner. */}
+      {home.licence && (home.licence.payment === 'due' || home.licence.payment === 'overdue') && <PayBar l={home.licence} />}
 
       {/* Your day: the numbers that need action, each one opens the list behind it. */}
       <View style={{ backgroundColor: c.brand, borderRadius: radius.xl, padding: space.lg, gap: space.md, overflow: 'hidden' }}>
@@ -104,5 +108,24 @@ function Quick({ icon, label, onPress }: { icon: IconName; label: string; onPres
       <View style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={19} color={c.brand} /></View>
       <Text v="caption" tone="ink2" numberOfLines={1}>{label}</Text>
     </Pressable>
+  );
+}
+
+function PayBar({ l }: { l: NonNullable<import('@/lib/types').Home['licence']> }) {
+  const { c } = useTheme();
+  const due = l.payment === 'due';
+  const days = (n: number) => n + (n === 1 ? ' day' : ' days');
+  const text = due
+    ? `Your Zentra payment ${l.daysLeft === 0 ? 'is due today' : 'is due in ' + days(l.daysLeft)} (${l.validUntil}). Please make the payment to keep your services running.`
+    : `Your payment time is over. Make the payment to continue the services. Zentra will stop in ${days(l.graceLeft)}.`;
+  const bg = due ? '#FBBF24' : c.danger, ink = due ? '#451A03' : '#FFFFFF';
+  return (
+    <View accessibilityRole="alert" style={{ backgroundColor: bg, borderRadius: radius.lg, padding: space.md, gap: 10 }}>
+      <Text v="strong" style={{ color: ink }}>{text}</Text>
+      <Pressable onPress={() => { tap('medium'); void WebBrowser.openBrowserAsync(l.payUrl); }} accessibilityRole="button" accessibilityLabel="Pay now"
+        style={{ alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }}>
+        <Text v="strong" style={{ color: '#0F172A' }}>Pay now</Text>
+      </Pressable>
+    </View>
   );
 }

@@ -18,6 +18,8 @@ export type Home = {
   agenda: CalItem[];
   recentLeads: LeadLite[];
   today: string;
+  /** Missing from servers older than this app version. */
+  licence?: { payment: 'ok' | 'due' | 'overdue' | 'blocked'; daysLeft: number; graceLeft: number; validUntil: string; payUrl: string };
 };
 export type Lead = LeadLite & {
   outcomeReason: string | null; callAttempts: number; recentContactAt: string | null; enquirySource: string | null; whenToStart: string | null;

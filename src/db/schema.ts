@@ -340,7 +340,7 @@ export type SyncEvent = typeof syncEvents.$inferSelect;
 
 export const masterItems = pgTable("master_items", {
   id: id(), tenantId: tenantId(),
-  kind: text("kind").notNull(), // designation | department | shift | lead_source | task_type | course
+  kind: text("kind").notNull(), // designation | department | shift | lead_source | task_type | course | lead_outcome
   name: text("name").notNull(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
   sort: integer("sort").notNull().default(0),

@@ -6,9 +6,10 @@ import {
 } from "lucide-react";
 import { Avatar, Button, IconButton, Label, Modal, SourceMark, StagePill, api, cx, hueFor, notifyChanged, useToast } from "./ui";
 import { EditableField } from "./EditableField";
-import { useContactPanel, useFmt, useWorkspace } from "./workspace";
+import { useContactPanel, useFmt, useOutcomeReasons, useWorkspace } from "./workspace";
+import { useDraft } from "./draft";
 import {
-  BEST_TIME, CALL_OUTCOMES, CLOSED_STAGES, OUTCOME_REASONS, SOURCES, STAGES, WHEN_TO_START, stageColor,
+  BEST_TIME, CALL_OUTCOMES, CLOSED_STAGES, SOURCES, STAGES, WHEN_TO_START, stageColor,
 } from "@/lib/constants";
 import { relTime, toDateInput } from "@/lib/format";
 import type { ContactDetail } from "@/lib/queries";
@@ -84,6 +85,7 @@ function ContactView({ c, onChange, onClose }: { c: ContactDetail; onChange: (c:
   const fmt = useFmt();
   const ws = useWorkspace();
   const { team } = ws;
+  const outcomes = useOutcomeReasons(c.outcomeReason);
   const [tab, setTab] = useState<Tab>("activity");
   const [calling, setCalling] = useState(false);
   const [confirmStage, setConfirmStage] = useState<string | null>(null);
@@ -211,7 +213,7 @@ function ContactView({ c, onChange, onClose }: { c: ContactDetail; onChange: (c:
           </div>
 
           <Section title="Lead">
-            <EditableField label="Outcome reason" kind="select" options={OUTCOME_REASONS} value={c.outcomeReason} onSave={(v) => patch({ outcomeReason: v })} />
+            <EditableField label="Outcome reason" kind="select" options={outcomes} value={c.outcomeReason} onSave={(v) => patch({ outcomeReason: v })} />
             <EditableField label="Owner" kind="select" options={team.map((m) => ({ value: m.id, label: m.name }))} value={c.ownerId}
               display={c.owner ? <span className="inline-flex items-center gap-1.5"><Avatar name={c.owner.name} color={c.owner.color} size={18} />{c.owner.name}</span> : undefined}
               onSave={(v) => patch({ ownerId: v }, "Owner updated")} />
@@ -471,14 +473,14 @@ function Timeline({ c }: { c: ContactDetail }) {
 }
 
 function Notes({ c, onAdded }: { c: ContactDetail; onAdded: () => void }) {
-  const [body, setBody] = useState("");
+  const [body, setBody, clearBody] = useDraft(`lead-note:${c.id}`);   // kept if they leave before saving it
   const [saving, setSaving] = useState(false);
   const toast = useToast();
   const fmt = useFmt();
   const add = async () => {
     if (!body.trim()) return;
     setSaving(true);
-    try { await api(`/api/contacts/${c.id}/notes`, { method: "POST", json: { body } }); setBody(""); onAdded(); }
+    try { await api(`/api/contacts/${c.id}/notes`, { method: "POST", json: { body } }); clearBody(); onAdded(); }
     catch (e) { toast((e as Error).message, "error"); }
     finally { setSaving(false); }
   };
@@ -579,12 +581,12 @@ function SyncTab({ c, onRetry }: { c: ContactDetail; onRetry: () => void }) {
 /* ------------------ Modals ------------------ */
 function LogCallModal({ open, onClose, c, onDone }: { open: boolean; onClose: () => void; c: ContactDetail; onDone: (c: ContactDetail) => void }) {
   const [choice, setChoice] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote, clearNote] = useDraft(`lead-call-note:${c.id}`);   // kept if the pad is closed before saving
   const [follow, setFollow] = useState("");
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
-  useEffect(() => { if (open) { setChoice(null); setNote(""); setFollow(""); } }, [open]);
+  useEffect(() => { if (open) { setChoice(null); setFollow(""); } }, [open]);
 
   const pickOutcome = (i: number) => {
     setChoice(i);
@@ -604,6 +606,7 @@ function LogCallModal({ open, onClose, c, onDone }: { open: boolean; onClose: ()
           nextFollowUp: follow ? new Date(follow + "T10:00:00").toISOString() : o && o.followUpDays === null ? null : undefined,
         },
       });
+      clearNote();
       onDone(next);
       toast(`Call #${next.callAttempts} logged`);
       onClose();
@@ -661,6 +664,7 @@ function CloseStageModal({ stage, c, templates, settings, onCancel, onConfirm }:
   onCancel: () => void; onConfirm: (stage: string, outcome: string) => void;
 }) {
   const [outcome, setOutcome] = useState("");
+  const outcomeOptions = useOutcomeReasons(outcome);
   useEffect(() => {
     if (!stage) return;
     setOutcome(stage === "Enrolled" ? "Enrolled" : c.outcomeReason && c.outcomeReason !== "Enrolled" && c.outcomeReason !== "No answer" ? c.outcomeReason : "Not interested");
@@ -691,7 +695,7 @@ function CloseStageModal({ stage, c, templates, settings, onCancel, onConfirm }:
       <label className="block">
         <Label>Outcome reason</Label>
         <select value={outcome} onChange={(e) => setOutcome(e.target.value)} className="h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-sm">
-          {OUTCOME_REASONS.map((o) => <option key={o}>{o}</option>)}
+          {outcomeOptions.map((o) => <option key={o}>{o}</option>)}
         </select>
       </label>
       <p className="mb-2 mt-4 text-[13px] font-medium">This will also</p>

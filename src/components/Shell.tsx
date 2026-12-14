@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Avatar, Button, IconButton, StagePill, SourceMark, api, cx, hueFor, useOnChanged, useToast } from "./ui";
 import { useContactPanel, useWorkspace } from "./workspace";
+import { clearAllDrafts } from "./draft";
 import { AddLeadModal } from "./AddLeadModal";
 import { PasswordModal } from "./PasswordModal";
 import { ZentraLogo, ZentraMark } from "./ZentraMark";
@@ -146,6 +147,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearAllDrafts();   // unsent notes stay with the person, not the browser
     if (ws.me.support) window.location.href = "/platform"; else router.push("/login");
   };
 

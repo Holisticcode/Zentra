@@ -17,7 +17,7 @@ export const IMPORT_TYPES: Record<string, { label: string; fields: { key: string
     { key: "priority", label: "Priority", hint: "Urgent, High, Normal, Low" }, { key: "startDate", label: "Start date" }, { key: "dueDate", label: "Due date" },
   ] },
   master: { label: "Master data", fields: [
-    { key: "kind", label: "List", required: true, hint: "department, designation, shift, lead_source, course, task_type" }, { key: "name", label: "Name", required: true },
+    { key: "kind", label: "List", required: true, hint: "department, designation, shift, lead_source, course, task_type, lead_outcome" }, { key: "name", label: "Name", required: true },
   ] },
   revenue: { label: "Revenue", fields: [
     { key: "amount", label: "Amount", required: true }, { key: "receivedOn", label: "Date", hint: "YYYY-MM-DD" }, { key: "reference", label: "Reference / invoice" },
@@ -86,7 +86,7 @@ export async function importRows(type: string, rows: Record<string, string>[], a
     try {
       await savepoint(async () => {
         if (type === "master") {
-          if (!["department", "designation", "shift", "lead_source", "course", "task_type"].includes(lc(r.kind))) throw new Error(`unknown list "${r.kind}"`);
+          if (!["department", "designation", "shift", "lead_source", "course", "task_type", "lead_outcome"].includes(lc(r.kind))) throw new Error(`unknown list "${r.kind}"`);
           if (!r.name?.trim()) throw new Error("no name");
           if (items.some((x) => x.kind === lc(r.kind) && lc(x.name) === lc(r.name))) { skipped++; return; }
           await masterId(lc(r.kind), r.name); created++;

@@ -17,7 +17,7 @@ const TYPES: Record<string, { label: string; fields: Field[] }> = {
     { key: "assignees", label: "Assignees", hint: "names or emails, ; between" }, { key: "status", label: "Status" }, { key: "priority", label: "Priority" },
     { key: "startDate", label: "Start date" }, { key: "dueDate", label: "Due date" },
   ] },
-  master: { label: "Master data", fields: [{ key: "kind", label: "List", required: true, hint: "department, designation, shift, lead_source, course, task_type" }, { key: "name", label: "Name", required: true }] },
+  master: { label: "Master data", fields: [{ key: "kind", label: "List", required: true, hint: "department, designation, shift, lead_source, course, task_type, lead_outcome" }, { key: "name", label: "Name", required: true }] },
   revenue: { label: "Revenue / payments", fields: [
     { key: "amount", label: "Amount", required: true }, { key: "receivedOn", label: "Date" }, { key: "reference", label: "Reference / invoice" },
     { key: "email", label: "Lead email" }, { key: "phone", label: "Lead mobile" }, { key: "note", label: "Note" },

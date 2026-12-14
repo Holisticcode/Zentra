@@ -6,6 +6,7 @@ import { ago, dayLabel, dialable, followUp, whatsapp } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import type { Lead } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+import { useDraft } from '@/lib/drafts';
 import { WhenPick } from '@/ui/DatePick';
 import { Icon } from '@/ui/Icon';
 import { Action, Avatar, Button, Card, Chip, ChipRow, Divider, ErrorNote, Loading, Pill, Screen, Section, Text, tap } from '@/ui/kit';
@@ -18,7 +19,7 @@ export default function LeadDetail() {
   const { data: l, setData, error, loading, refreshing, pull } = useApi<Lead>(`/api/contacts/${id}`);
   const [editFU, setEditFU] = useState(false);
   const [fu, setFu] = useState<string | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote, clearNote] = useDraft(id && `lead-note:${id}`); // kept if they leave before adding it
   const [busy, setBusy] = useState('');
 
   if (loading && !l) return <Loading />;
@@ -37,7 +38,7 @@ export default function LeadDetail() {
   const addNote = async () => {
     if (!note.trim()) return;
     setBusy('note');
-    try { await api(`/api/contacts/${id}/notes`, { json: { body: note } }); setNote(''); tap('success'); await pull(); }
+    try { await api(`/api/contacts/${id}/notes`, { json: { body: note } }); clearNote(); tap('success'); await pull(); }
     catch (e) { Alert.alert('Not saved', (e as Error).message); }
     setBusy('');
   };

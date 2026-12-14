@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { api, apiConfig, DEFAULT_SERVER } from './api';
+import { clearAllDrafts } from './drafts';
 import type { Home } from './types';
 
 const KEY = 'zentra.session';
@@ -36,7 +37,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (saved) api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    apiConfig.set({ token: null }); await store.set(null); setSaved(null); setHome(null);
+    apiConfig.set({ token: null }); await store.set(null); setSaved(null); setHome(null); clearAllDrafts();
   }, [saved]);
   useEffect(() => { apiConfig.onSignedOut(() => { void signOut(); }); }, [signOut]);
 
@@ -65,7 +66,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const switchCompany = useCallback(async (id: number) => {
     const r = await api<{ token: string }>('/api/auth/switch', { json: { tenantId: id } });
     const s = { server: apiConfig.server, token: r.token };
-    apiConfig.set(s); await store.set(s); setSaved(s);
+    apiConfig.set(s); await store.set(s); setSaved(s); clearAllDrafts();
     await refresh();
   }, [refresh]);
 

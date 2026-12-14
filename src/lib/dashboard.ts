@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gte, isNotNull, lt, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { CLOSED_STAGES, OUTCOME_REASONS, STAGE_KEYS } from "./constants";
+import { CLOSED_STAGES, STAGE_KEYS } from "./constants";
 import { endOfDay, startOfDay, startOfMonth, startOfWeek } from "./contact-query";
 
 const C = schema.contacts;
@@ -68,7 +68,8 @@ export async function getDashboard(rangeDays: number | null) {
     total,
     kpis: { notCalled, enrolledMonth, newWeek, inFollowUp, dueToday, overdue, conversion: closed ? enrolled / closed : 0, enrolled },
     stages: STAGE_KEYS.map((k) => ({ stage: k, count: stageCount(k) })),
-    outcomes: OUTCOME_REASONS.map((k) => ({ outcome: k, count: byOutcome.find((o) => o.outcome === k)?.n ?? 0 })).filter((o) => o.count > 0),
+    // Every recorded outcome, including ones added under Master data → Lead outcomes.
+    outcomes: byOutcome.filter((o): o is { outcome: string; n: number } => !!o.outcome && o.n > 0).map((o) => ({ outcome: o.outcome, count: o.n })),
     sources: bySource.map((s) => ({ source: s.source, count: s.n })).sort((a, b) => b.count - a.count),
     daily: days,
     owners: owners.sort((a, b) => b.enrolled - a.enrolled || b.leads - a.leads),

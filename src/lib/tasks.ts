@@ -21,15 +21,17 @@ const timeSql = sql<number>`coalesce((select sum(extract(epoch from (coalesce(e.
 const noteCountSql = sql<number>`(select count(*)::int from zentra_task_comments c where c.task_id = zentra_tasks.id)`;
 const fileCountSql = sql<number>`(select count(*)::int from zentra_documents d where d.folder = 'task:' || zentra_tasks.id)`;
 const lastNoteSql = sql<string | null>`(select c.author || ': ' || c.body from zentra_task_comments c where c.task_id = zentra_tasks.id order by c.created_at desc limit 1)`;
-/** Hours after completion when a task's notes are hidden from people without full Task notes access. */
+/** Hours after a task is closed when its notes are hidden from people without full Task notes access. */
 export const NOTES_HIDE_AFTER_H = 24;
-/** Pin, edit pinned notes, delete notes, see notes of long-finished tasks: owners and roles with Task notes at full. */
+/** Pin, edit pinned notes, delete notes, see notes of long-closed tasks: owners and roles with Task notes at full. */
 export const notesAdmin = (me: Me) => can(me, "task_notes", 2);
-const finishedState = (s: string) => s === "done" || s === "closed";
-/** Notes are hidden from this person: finished more than 24 hours ago and they don't have full Task notes access. */
-export function notesHidden(me: Me, t: { status: string; completedAt: Date | string | null }) {
-  if (notesAdmin(me) || !finishedState(t.status) || !t.completedAt) return false;
-  return Date.now() - new Date(t.completedAt).getTime() > NOTES_HIDE_AFTER_H * 3600_000;
+/**
+ * Notes are hidden from this person only when the task is Closed and was closed more than 24 hours ago,
+ * and they don't have full Task notes access. Open and Done tasks keep their notes visible to everyone.
+ */
+export function notesHidden(me: Me, t: { status: string; closedAt: Date | string | null }) {
+  if (notesAdmin(me) || t.status !== "closed" || !t.closedAt) return false;
+  return Date.now() - new Date(t.closedAt).getTime() > NOTES_HIDE_AFTER_H * 3600_000;
 }
 
 /** Earliest date first (due date, else start date); tasks without dates last. */

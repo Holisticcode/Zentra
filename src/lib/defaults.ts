@@ -1,6 +1,7 @@
 // Defaults every new company starts with.
 import { db, schema } from "@/db";
 import { DEFAULT_ROLES } from "./permissions";
+import { OUTCOME_REASONS } from "./constants";
 
 export const ENROLLED_TEMPLATE = `Hi {{first_name}},
 
@@ -62,6 +63,7 @@ export const MASTER_KINDS: { kind: string; label: string; help: string }[] = [
   { kind: "lead_source", label: "Lead sources", help: "Choices for a lead's enquiry source." },
   { kind: "course", label: "Courses / products", help: "Choices for a lead's course." },
   { kind: "task_type", label: "Task types", help: "Categories for tasks." },
+  { kind: "lead_outcome", label: "Lead outcomes", help: "Outcome reasons people pick when a lead is enrolled, not interested or closed." },
 ];
 
 const MASTER_DEFAULTS: Record<string, (string | { name: string; data: Record<string, unknown> })[]> = {
@@ -71,6 +73,7 @@ const MASTER_DEFAULTS: Record<string, (string | { name: string; data: Record<str
   lead_source: ["Facebook", "Instagram", "Google Ads", "Website", "Referral", "Walk-in"],
   course: [],
   task_type: ["Call", "Follow-up", "Admin", "Marketing"],
+  lead_outcome: OUTCOME_REASONS,
 };
 
 export async function seedMasterData() {

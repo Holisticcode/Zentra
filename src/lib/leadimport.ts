@@ -97,6 +97,8 @@ export async function importLeads(rows: ImportRow[], opt: ImportOptions, ctx: { 
 
   // Owners: chosen on the matching screen.
   const members = await db.select({ id: M.id, name: M.name }).from(M);
+  // Outcome reasons are matched to the company's Master data list (and the built-in ones), ignoring case.
+  const outcomeNames = [...(await db.select({ name: schema.masterItems.name }).from(schema.masterItems).where(eq(schema.masterItems.kind, "lead_outcome"))).map((x) => x.name), ...OUTCOME_REASONS];
   const ownerIds = new Map<string, string | null>();
   for (const [name, choice] of Object.entries(opt.owners ?? {})) {
     if (choice === "__new") {
@@ -137,7 +139,7 @@ export async function importLeads(rows: ImportRow[], opt: ImportOptions, ctx: { 
         stage = STAGE_KEYS.find((s) => lc(s) === lc(f.stage)) ?? STAGE_ALIASES[lc(f.stage)] ?? null;
         if (!stage) { stage = "Contacted"; problem(r, display, `Stage "${f.stage}" isn't one of Zentra's stages; set to Contacted.`); }
       }
-      const outcome = f.outcomeReason ? OUTCOME_REASONS.find((o) => lc(o) === lc(f.outcomeReason)) ?? f.outcomeReason : null;
+      const outcome = f.outcomeReason ? outcomeNames.find((o) => lc(o) === lc(f.outcomeReason)) ?? f.outcomeReason : null;
       const ownerKey = lc(f.owner);
       const ownerId = f.owner ? ownerIds.get(ownerKey) : undefined;
       const tags = f.tags ? [...new Set(f.tags.split(/[;,]/).map((t) => t.trim()).filter(Boolean))] : null;

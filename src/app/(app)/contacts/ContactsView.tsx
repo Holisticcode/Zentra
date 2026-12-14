@@ -4,8 +4,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Search, Trash2, Upload, X } from "lucide-react";
 import { Avatar, Button, Card, Empty, SourceMark, StagePill, api, cx, hueFor, notifyChanged, useOnChanged, useToast } from "@/components/ui";
-import { useContactPanel, useFmt, useWorkspace } from "@/components/workspace";
-import { CLOSED_STAGES, OUTCOME_REASONS, SOURCES, STAGE_KEYS, stageColor } from "@/lib/constants";
+import { useContactPanel, useFmt, useOutcomeReasons, useWorkspace } from "@/components/workspace";
+import { CLOSED_STAGES, SOURCES, STAGE_KEYS, stageColor } from "@/lib/constants";
 import type { ContactRow } from "@/lib/queries";
 
 const VIEWS: { key: string; label: string; q: Record<string, string> }[] = [
@@ -29,6 +29,7 @@ export function ContactsView() {
   const toast = useToast();
   const panel = useContactPanel();
   const ws = useWorkspace();
+  const outcomeReasons = useOutcomeReasons();
   const { team } = ws;
   const [data, setData] = useState<{ items: ContactRow[]; total: number; page: number; per: number } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -117,7 +118,7 @@ export function ContactsView() {
         </div>
         <MultiFilter label="Stage" options={STAGE_KEYS} value={params.get("stage")} onChange={(v) => setParams({ stage: v })} dot />
         <MultiFilter label="Source" options={SOURCES} value={params.get("source")} onChange={(v) => setParams({ source: v })} />
-        <SingleFilter label="Outcome" options={[["none", "No outcome yet"], ...OUTCOME_REASONS.map((o) => [o, o] as [string, string])]} value={params.get("outcome")} onChange={(v) => setParams({ outcome: v })} />
+        <SingleFilter label="Outcome" options={[["none", "No outcome yet"], ...outcomeReasons.map((o) => [o, o] as [string, string])]} value={params.get("outcome")} onChange={(v) => setParams({ outcome: v })} />
         <SingleFilter label="Owner" options={[["none", "Unassigned"], ...team.map((m) => [m.id, m.name] as [string, string])]} value={params.get("owner")} onChange={(v) => setParams({ owner: v })} />
         {chips.filter((k) => k === "followup" || k === "created").map((k) => (
           <span key={k} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 text-[13px] font-medium text-brand-ink">

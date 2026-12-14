@@ -7,6 +7,7 @@ import { finished, PRIORITY, STATUS } from '@/lib/labels';
 import { useSession } from '@/lib/session';
 import type { Project, TaskDetail } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+import { useDraft } from '@/lib/drafts';
 import { DatePick } from '@/ui/DatePick';
 import { Icon } from '@/ui/Icon';
 import { Avatar, Button, Card, Chip, ChipRow, ErrorNote, Loading, Pill, Screen, Section, Text, tap } from '@/ui/kit';
@@ -24,7 +25,7 @@ export default function TaskScreen() {
   const { data: t, setData, error, loading, refreshing, pull } = useApi<TaskDetail>(`/api/tasks/${id}`);
   const { data: projects } = useApi<Project[]>('/api/projects');
   const [busy, setBusy] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote, clearNote] = useDraft(id && `task-note:${id}`); // kept if they leave before adding it
   const [editDue, setEditDue] = useState(false);
   const [pinned, setPinned] = useState<string | null>(null); // editing the pinned notes
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
@@ -58,7 +59,7 @@ export default function TaskScreen() {
   };
   const addNote = async () => {
     setBusy('note');
-    try { await api(`/api/tasks/${id}/comments`, { json: { body: note } }); setNote(''); tap('success'); await pull(); }
+    try { await api(`/api/tasks/${id}/comments`, { json: { body: note } }); clearNote(); tap('success'); await pull(); }
     catch (e) { Alert.alert('Not saved', (e as Error).message); }
     setBusy('');
   };
@@ -139,7 +140,7 @@ export default function TaskScreen() {
         {t.notesHidden ? (
           <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             <Icon name="lock" size={16} color={c.ink3} />
-            <Text v="small" tone="ink3" style={{ flex: 1 }}>Notes on this task closed a day after it was done.</Text>
+            <Text v="small" tone="ink3" style={{ flex: 1 }}>Notes on this task were hidden a day after it was closed.</Text>
           </Card>
         ) : (
           <>

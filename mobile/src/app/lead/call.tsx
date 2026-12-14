@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '@/lib/api';
 import { addDays } from '@/lib/format';
+import { useDraft } from '@/lib/drafts';
 import { useSession } from '@/lib/session';
 import { WhenPick } from '@/ui/DatePick';
 import { Button, Chip, ErrorNote, Field, Screen, Text, tap } from '@/ui/kit';
@@ -14,7 +15,7 @@ export default function LogCall() {
   const outcomes = home?.callOutcomes ?? [];
   const [pick, setPick] = useState<number | null>(null);
   const [fu, setFu] = useState<string | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote, clearNote] = useDraft(id && `lead-call-note:${id}`); // kept if they leave before saving
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -29,7 +30,7 @@ export default function LogCall() {
     setBusy(true); setError('');
     try {
       await api(`/api/contacts/${id}/call`, { json: { label: o.label, stage: o.stage, outcomeReason: o.outcome, nextFollowUp: fu, note: note.trim() || undefined } });
-      tap('success'); router.back();
+      clearNote(); tap('success'); router.back();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
   };

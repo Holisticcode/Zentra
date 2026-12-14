@@ -18,7 +18,7 @@ export const MODULES: Module[] = [
   { group: "Work", key: "tasks", label: "Tasks", levels: ["Hidden", "Their own tasks", "Everyone's tasks"], help: "Anyone with Tasks can create tasks and assign them to anyone; “own” means they see tasks they're on or created" },
   { group: "Work", key: "task_notes", label: "Task notes",
     levels: ["Add notes, edit their own", "Add notes, edit their own", "Pin, delete & see after completion"],
-    help: "Full: pin notes, edit pinned notes, delete notes, and see notes on tasks completed more than 24 hours ago. Owners always can" },
+    help: "Full: pin notes, edit pinned notes, delete notes, and see notes on tasks closed more than 24 hours ago. Owners always can" },
   { group: "Work", key: "projects", label: "Projects", levels: ["Hidden", "View & create their own", "Manage all projects"] },
   { group: "Work", key: "issues", label: "Issues", levels: ["Hidden", "Work on issues", "Work on issues & edit statuses"], help: "Anyone with Issues can raise issues and share a project they own; people a project is shared with see only that project" },
   { group: "Work", key: "calendar", label: "Calendar", levels: ["Hidden", "Their own events", "Everyone's events"] },

@@ -12,6 +12,7 @@ const KINDS = [
   { kind: "lead_source", label: "Lead sources", help: "Choices for a lead's enquiry source." },
   { kind: "course", label: "Courses / products", help: "Choices for a lead's course." },
   { kind: "task_type", label: "Task types", help: "Categories for tasks." },
+  { kind: "lead_outcome", label: "Lead outcomes", help: "Outcome reasons people pick on a lead, and when marking it enrolled or not interested. Turning one off hides it from the pick list; leads that already have it keep it." },
 ];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Shift = { start?: string; end?: string; days?: number[]; grace?: number };

@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Avatar, Button, Input, Label, Modal, Select, api, cx, useToast } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace";
+import { useDraft } from "@/components/draft";
 import { DateRange } from "@/components/DateRange";
 import { DONE_COLOR } from "@/lib/colors";
 
@@ -696,7 +697,7 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
   const toast = useToast();
   const [t, setT] = useState<Detail | null>(null);
   const [tab, setTab] = useState<PanelTab>("notes");
-  const [note, setNote] = useState("");
+  const [note, setNote, clearNote] = useDraft(`task-note:${id}`);   // kept if they leave before adding it
   const [brief, setBrief] = useState<string | null>(null);   // editing the pinned notes
   const [saving, setSaving] = useState(false);
   const myRun = t?.entries.find((e) => !e.endedAt && e.memberId === ws.me.id);
@@ -750,7 +751,7 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
   const addNote = async () => {
     if (!note.trim() || saving) return;
     setSaving(true);
-    try { const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments`, { method: "POST", json: { body: note } }); setT((x) => x && { ...x, comments: [c, ...x.comments] }); setNote(""); onChanged(); }
+    try { const c = await api<Detail["comments"][number]>(`/api/tasks/${id}/comments`, { method: "POST", json: { body: note } }); setT((x) => x && { ...x, comments: [c, ...x.comments] }); clearNote(); onChanged(); }
     catch (e) { toast((e as Error).message, "error"); }
     finally { setSaving(false); }
   };
@@ -854,7 +855,7 @@ function TaskPanel({ id, projects, onClose, onChanged }: { id: string; projects:
             <div className="flex-1 overflow-y-auto px-5 py-4">
               {tab === "notes" && t.notesHidden && (
                 <p className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-2">
-                  <Lock size={15} className="mt-0.5 shrink-0" />Notes on this task were closed 24 hours after it was completed. The owner, or someone with Task notes access, can still read them.
+                  <Lock size={15} className="mt-0.5 shrink-0" />Notes on this task were hidden 24 hours after it was closed. The owner, or someone with Task notes access, can still read them.
                 </p>
               )}
               {tab === "notes" && (

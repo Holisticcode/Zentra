@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, AppState, Pressable, View } from 'react-native';
 import { api } from '@/lib/api';
 import { channelName, other, type Channel, type Channels, type Person } from '@/lib/chat';
-import { dayLabel, time, today, ymd } from '@/lib/format';
+import { dayLabel, dbTime, time, today, ymd } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/useApi';
 import { Allowed } from '@/ui/Allowed';
@@ -90,7 +90,7 @@ function Conversation({ ch, list }: { ch: Channel; list: Channels }) {
   const name = channelName(ch, list, home), person = ch.kind === 'direct' ? list.people.find((p) => p.id === other(ch, home?.me.id)) : undefined;
   const last = ch.last, mine = last?.member_id === home?.me.id;
   const from = !last ? '' : mine ? 'You: ' : ch.kind === 'direct' ? '' : `${home?.team.find((m) => m.id === last.member_id)?.name.split(' ')[0] ?? 'Someone'}: `;
-  const at = last && new Date(last.created_at);
+  const at = last && dbTime(last.created_at);
   return (
     <Pressable onPress={() => { tap(); go(ch.id, name); }} accessibilityRole="button" accessibilityLabel={`${name}${ch.unread ? `, ${ch.unread} unread` : ''}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: pressed ? c.surface2 : 'transparent' })}>

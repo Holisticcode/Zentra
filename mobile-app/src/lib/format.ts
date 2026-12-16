@@ -2,6 +2,8 @@
 const DAY = 86_400_000;
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const today = () => ymd(new Date());
+/** A time straight from the database, such as 2026-12-15 12:33:21.123456+00, which phones can't read as it is. */
+export const dbTime = (s: string) => new Date(s.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d\d)$/, '$1:00'));
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const atNoon = (s: string) => new Date(s + 'T12:00:00');
 

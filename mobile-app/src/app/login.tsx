@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEFAULT_SERVER } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -18,6 +18,17 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // When the keyboard would cover the box being typed in, the page moves up just enough to show it.
+  const page = useRef<ComponentRef<typeof ScrollView>>(null), pass = useRef<ComponentRef<typeof TextInput>>(null), scrolled = useRef(0);
+  const reveal = () => setTimeout(() => {
+    const keyboard = Keyboard.metrics();
+    if (keyboard) TextInput.State.currentlyFocusedInput()?.measureInWindow((_x, y, _w, h) => {
+      const hidden = y + h + 24 - keyboard.screenY;
+      if (hidden > 0) page.current?.scrollTo({ y: scrolled.current + hidden });
+    });
+  }, 100);
+  useEffect(() => { const s = Keyboard.addListener('keyboardDidShow', reveal); return () => s.remove(); }, []);
+
   const go = async () => {
     if (!email.trim() || !password) return;
     setBusy(true); setError('');
@@ -27,8 +38,8 @@ export default function Login() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
+      <ScrollView ref={page} onScroll={(e) => { scrolled.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         {/* Brand panel: the mark on soft rings of the brand colour. */}
         <View style={{ backgroundColor: c.brand, paddingTop: insets.top + 56, paddingBottom: 72, paddingHorizontal: 28, overflow: 'hidden', borderBottomLeftRadius: 36, borderBottomRightRadius: 36 }}>
           <View style={{ position: 'absolute', width: 360, height: 360, borderRadius: 180, backgroundColor: alpha('#FFFFFF', 0.08), top: -120, right: -140 }} />
@@ -46,8 +57,8 @@ export default function Login() {
             <Text v="title">Sign in</Text>
             <Text v="small" tone="ink2">Use the email and password you use on the Zentra website.</Text>
           </View>
-          <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" returnKeyType="next" placeholder="you@company.com" />
-          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={go} placeholder="Your password" />
+          <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => pass.current?.focus()} placeholder="you@company.com" />
+          <Field {...{ ref: pass }} onFocus={reveal} label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={go} placeholder="Your password" />
           {!!error && <ErrorNote text={error} />}
           <Button label="Sign in" onPress={go} busy={busy} disabled={!email.trim() || !password} />
           <Pressable onPress={() => setAdvanced((a) => !a)} hitSlop={8} style={{ alignSelf: 'center' }}>

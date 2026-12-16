@@ -1,0 +1,28 @@
+# Made by the tools
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+*.tsbuildinfo
+*.log
+
+# Private: settings, signing keys and store accounts. Never upload these.
+.env
+.env.*
+*.jks
+*.keystore
+*.keystore.enc
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+
+# Finished apps
+*.apk
+*.aab
+*.ipa

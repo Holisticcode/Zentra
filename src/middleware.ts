@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PLATFORM_COOKIE, USER_COOKIE, readToken, type PlatformToken, type UserToken } from "@/lib/session";
 
 // Quick signature check only; every page and API call re-checks the user, company and licence in the database.
-const PUBLIC = [/^\/login$/, /^\/privacy$/, /^\/share\/plan\/[A-Za-z0-9_-]+$/, /^\/api\/share\/plan\//, /^\/platform\/login$/, /^\/api\/auth\//, /^\/api\/platform\/auth\//, /^\/api\/webhooks\//, /^\/pay\/[^/]+$/, /^\/api\/pay\/[^/]+$/, /^\/api\/logo\//, /^\/api\/v1\//, /^\/api\/bridge\//, /^\/(?:sw\.js|manifest\.webmanifest|offline\.html)$/];
+const PUBLIC = [/^\/login$/, /^\/privacy$/, /^\/share\/plan\/[A-Za-z0-9_-]+$/, /^\/api\/share\/plan\//, /^\/platform\/login$/, /^\/api\/auth\//, /^\/api\/platform\/auth\//, /^\/api\/webhooks\//, /^\/pay\/[^/]+$/, /^\/api\/pay\/[^/]+$/, /^\/api\/logo\//, /^\/api\/v1\//, /^\/api\/bridge\//, /^\/api\/console\/v1\//, /^\/(?:sw\.js|manifest\.webmanifest|offline\.html)$/];
 
 /** The phone app sends its session as a bearer token (API calls only). */
 const bearer = (req: NextRequest) => {

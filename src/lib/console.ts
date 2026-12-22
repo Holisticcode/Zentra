@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { asSystem, db, schema, withTenant } from "@/db";
 import { HttpError, audit } from "@/lib/auth";
+import { resetUserPassword, revealUserPassword } from "@/lib/identity";
+import { verifyPassword } from "@/lib/password";
 import { createLicence, validateLicence } from "@/lib/provision";
 import { getLicence, listLicences } from "@/lib/platform";
 import { isFrequency, recordManualPayment } from "@/lib/billing";
@@ -53,7 +55,7 @@ function shape(r: Row, t: typeof T.$inferSelect, payments: D[]) {
   const status = t.status === "suspended" ? "suspended" : isPaused(t) ? "paused" : r.status === "expired" ? "expired" : "active";
   return {
     id: String(t.id), name: t.name, owner: r.owner ? { name: r.owner.name, email: r.owner.email } : null, plan: t.plan, status, demo: /demo/i.test(t.plan),
-    seats: t.maxUsers, used: r.users, startsOn: t.createdAt.toISOString().slice(0, 10), endsOn: t.validUntil, createdAt: t.createdAt.toISOString(),
+    seats: t.maxUsers, used: r.users, lastLoginAt: r.lastLogin?.at ?? null, startsOn: t.createdAt.toISOString().slice(0, 10), endsOn: t.validUntil, createdAt: t.createdAt.toISOString(),
     currency: t.billingCurrency, prices,
     payments: payments.slice(0, 20).map((p) => ({ id: p.id, at: (p.paidAt ?? p.createdAt)?.toISOString?.() ?? null, amount: Number(p.amount), currency: p.currency, method: p.method, reference: p.reference || "", periodTo: p.periodTo || null, status: p.status })),
     extra: { licenceKey: t.licenceKey, country: t.country, leads: r.leads, leads30: r.leads30, members: r.members, pausedFrom: t.pausedFrom, pausedUntil: t.pausedUntil, billingFrequency: t.billingFrequency },
@@ -133,6 +135,51 @@ export async function pay(idRaw: string, b: D) {
     await audit(ACTOR, "Recorded a payment", t.id, `${amount.toFixed(2)} ${t.billingCurrency}, now valid until ${endsOn}`);
   });
   return one(idRaw);
+}
+// ------------------------------------------------------------------ the people who sign in to one company
+async function signIns(idRaw: string) {
+  const id = Number(idRaw), M = schema.teamMembers;
+  return asSystem(async () => {
+    const [t] = Number.isInteger(id) ? await db.select().from(T).where(eq(T.id, id)) : []; if (!t) throw new HttpError(404, "Licence not found");
+    const rows = await db.select().from(M).where(eq(M.tenantId, t.id)).orderBy(asc(M.createdAt));
+    return { t, rows: rows.filter((m) => m.canLogin && m.userId) };
+  });
+}
+export async function people(idRaw: string) {
+  const { rows } = await signIns(idRaw);
+  const owner = rows.find((m) => m.role === "owner" && m.active) ?? rows.find((m) => m.role === "owner");
+  return rows.map((m) => ({ id: m.id, name: m.name, login: m.email ?? "", role: m.role[0].toUpperCase() + m.role.slice(1), active: m.active, owner: m === owner, lastLoginAt: m.lastLoginAt?.toISOString() ?? null }));
+}
+async function person(idRaw: string, mid: string) {
+  const { t, rows } = await signIns(idRaw), m = rows.find((x) => x.id === mid); if (!m) throw new HttpError(404, "User not found.");
+  return { t, m, userId: m.userId! };
+}
+async function matches(userId: string, password: string) {
+  return asSystem(async () => { const [u] = await db.select({ h: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, userId)); return verifyPassword(password, u?.h); });
+}
+export async function checkPassword(idRaw: string, mid: string, password: unknown) {
+  return matches((await person(idRaw, mid)).userId, String(password ?? ""));
+}
+/** Zentra keeps an encrypted copy of each sign-in's password, so it can be shown. */
+export async function showPassword(idRaw: string, mid: string) {
+  const { userId } = await person(idRaw, mid), password = await revealUserPassword(userId);
+  if (!password) return { status: "unknown" };
+  return (await matches(userId, password)) ? { status: "ok", password } : { status: "changed" };
+}
+export async function resetPassword(idRaw: string, mid: string) {
+  const { t, m, userId } = await person(idRaw, mid), password = await resetUserPassword(userId);
+  await audit(ACTOR, "Reset a password", t.id, m.email ?? m.name);
+  return { username: m.email ?? "", password };
+}
+/** Deletes the company and ALL its data. */
+export async function remove(idRaw: string, confirm: unknown) {
+  const id = Number(idRaw), norm = (v: unknown) => s(v, 200).replace(/\s+/g, " ").toLowerCase();
+  await asSystem(async () => {
+    const [t] = Number.isInteger(id) ? await db.select().from(T).where(eq(T.id, id)) : []; if (!t) throw new HttpError(404, "Licence not found");
+    if (norm(confirm) !== norm(t.name)) throw new HttpError(400, "Type the company name exactly to delete it.");
+    await db.delete(T).where(eq(T.id, t.id));
+    await audit(ACTOR, "Deleted licence and all its data", null, `${t.name} (${t.licenceKey})`);
+  });
 }
 export async function openUrl(origin: string, idRaw: string | null) {
   if (idRaw === null) return origin + "/api/console/v1/enter?t=" + oneTimeToken({ kind: "platform" });

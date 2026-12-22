@@ -27,7 +27,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const body = method === "GET" ? "" : await req.text();
     if (!K.signedOk(method, req.nextUrl.pathname + req.nextUrl.search, body, req.headers.get("x-console-time"), req.headers.get("x-console-sign"))) return json(401, { error: "Not signed by Holistic Console." });
     let b: Record<string, unknown> = {}; if (body) { try { b = JSON.parse(body); } catch { return json(400, { error: "Bad JSON." }); } }
-    const [a, id, sub] = parts;
+    const [a, id, sub, uid, what] = parts;
     if (a === "info" && method === "GET") return json(200, { app: "zentra", name: "Zentra", version: 1, seatsLabel: "users", features: ["create", "update", "suspend", "payments", "open", "open-admin"] });
     if (a === "open-admin" && method === "POST") return json(200, { url: await K.openUrl(origin(req), null) });
     if (a === "licences") {
@@ -35,6 +35,11 @@ async function handle(req: NextRequest, ctx: Ctx) {
       if (!id && method === "POST") return json(201, await K.create(b));
       if (id && !sub && method === "GET") return json(200, { licence: await K.one(id) });
       if (id && !sub && method === "PATCH") return json(200, { licence: await K.update(id, b) });
+      if (id && !sub && method === "DELETE") { await K.remove(id, b.confirm); return json(200, { ok: true }); }
+      if (id && sub === "users" && !uid && method === "GET") return json(200, { users: await K.people(id) });
+      if (id && sub === "users" && uid && what === "password" && method === "GET") return json(200, await K.showPassword(id, uid));
+      if (id && sub === "users" && uid && what === "password" && method === "POST") return json(200, { login: await K.resetPassword(id, uid) });
+      if (id && sub === "users" && uid && what === "password-check" && method === "POST") return json(200, { current: await K.checkPassword(id, uid, b.password) });
       if (id && sub === "payments" && method === "POST") return json(200, { licence: await K.pay(id, b) });
       if (id && sub === "open" && method === "POST") return json(200, { url: await K.openUrl(origin(req), id) });
     }
@@ -44,4 +49,4 @@ async function handle(req: NextRequest, ctx: Ctx) {
     console.error("[console connector]", e); return json(500, { error: "Something went wrong in Zentra." });
   }
 }
-export const GET = handle, POST = handle, PATCH = handle;
+export const GET = handle, POST = handle, PATCH = handle, DELETE = handle;

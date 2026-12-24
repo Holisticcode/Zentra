@@ -238,7 +238,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <button onClick={signOut} className="ml-auto underline underline-offset-2">Leave</button>
             </div>
           )}
-          {ws.licence.payment !== "ok" && !ws.me.support && (
+          {ws.licence.payment !== "ok" && (
 <div role="status" className={cx("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13.5px] font-medium md:px-6", ws.licence.payment === "due" ? "bg-amber-400 text-amber-950" : "bg-rose-600 text-white")}>
 <span>
 {ws.licence.payment === "due"
@@ -248,7 +248,7 @@ export function Shell({ children }: { children: ReactNode }) {
 <a href={ws.licence.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white px-3 py-0.5 text-[13px] font-semibold text-slate-900 hover:bg-white">Pay now</a>
 </div>
 )}
-          {ws.me.isAdmin && ws.licence.status === "expiring" && ws.licence.payment === "ok" && (
+          {(ws.me.isAdmin || ws.me.support) && ws.licence.status === "expiring" && ws.licence.payment === "ok" && (
             <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-amber-400 px-4 py-2 text-[13.5px] font-medium text-amber-950 md:px-6">
               <span>Your Zentra licence ends in {ws.licence.daysLeft} {ws.licence.daysLeft === 1 ? "day" : "days"} ({ws.licence.validUntil}). Please make the payment to keep your services running.</span>
               <a href={ws.licence.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white px-3 py-0.5 text-[13px] font-semibold text-slate-900 hover:bg-white/90">Pay now</a>

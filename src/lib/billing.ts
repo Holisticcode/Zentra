@@ -29,7 +29,17 @@ export const oneTimeDue = (t: Tenant) => (!t.oneTimePaid && t.oneTimeCost && Num
 
 const appUrl = () => (process.env.APP_URL || "").replace(/\/$/, "");
 /** The company's own payment page. Nobody has to sign in to open it (a stopped workspace can't sign in). */
-export const payUrl = (t: { publicId: string }) => appUrl() + "/pay/" + t.publicId;
+export const ownPayUrl = (t: { publicId: string }) => appUrl() + "/pay/" + t.publicId;
+/**
+ * Where "Pay now" goes: Holistic Console's payment page (Stripe or Razorpay; Cashfree or Razorpay for rupees), signed with the
+ * shared CONSOLE_SECRET. Until the console is connected, Zentra's own page.
+ */
+export function payUrl(t: { id: number; publicId: string }) {
+  const secret = process.env.CONSOLE_SECRET || "";
+  if (secret.length < 32) return ownPayUrl(t);
+  const base = (process.env.CONSOLE_URL || "https://console.holisticgroup.com.au").replace(/\/+$/, "");
+  return base + "/pay/zentra/" + t.id + "?s=" + crypto.createHmac("sha256", secret).update("pay.zentra|" + t.id).digest("hex").slice(0, 32);
+}
 
 /**
  * Months added to a date. A month-end stays a month-end (30 Nov + 1 month = 31 Dec, 31 Jan + 1 = 28 Feb,

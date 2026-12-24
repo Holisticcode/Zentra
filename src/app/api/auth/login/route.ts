@@ -4,6 +4,7 @@ import { asSystem, db, schema } from "@/db";
 import { appSession, clearFailures, clientIp, companiesOf, isApp, recordFailure, setUserCookie, throttle } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { licenceState } from "@/lib/licence";
+import { payUrl } from "@/lib/billing";
 
 /** One sign-in for every company the person belongs to; opens the one they used last. */
 export async function POST(req: NextRequest) {
@@ -24,8 +25,8 @@ export async function POST(req: NextRequest) {
     if (!pick) {
       const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, companies[0].id));
       const lic = licenceState(t);
-const pay = (process.env.APP_URL || "").replace(/\/$/, "") + "/pay/" + t.publicId;
-      return { status: 403, authed: true, error: lic.status === "suspended"
+      const pay = payUrl(t);
+      return { status: 403, authed: true, pay: lic.status === "suspended" ? "" : pay, error: lic.status === "suspended"
         ? `${t.name}'s workspace is paused. Contact your Zentra provider.`
         : `${t.name}'s Zentra payment is overdue and the workspace has stopped. Please complete the payment to enjoy the services again: ${pay}` } as const;
     }
@@ -36,7 +37,7 @@ const pay = (process.env.APP_URL || "").replace(/\/$/, "") + "/pay/" + t.publicI
 
   if ("error" in result) {
     if (!("authed" in result)) recordFailure(key); else clearFailures(key);
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ error: result.error, pay: "pay" in result ? result.pay : undefined }, { status: result.status });
   }
   clearFailures(key);
   const tok = { tid: result.tenantId, uid: result.user.id, v: result.user.sessionVersion };

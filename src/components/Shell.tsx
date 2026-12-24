@@ -245,12 +245,13 @@ export function Shell({ children }: { children: ReactNode }) {
 ? "Your Zentra payment " + (ws.licence.daysLeft === 0 ? "is due today" : "is due in " + ws.licence.daysLeft + (ws.licence.daysLeft === 1 ? " day" : " days") + " (" + ws.licence.validUntil + ")") + ". Please make the payment to keep your services running."
 : "Your payment time is over. Make the payment to continue the services. Zentra will stop in " + ws.licence.graceLeft + (ws.licence.graceLeft === 1 ? " day" : " days") + "."}
 </span>
-<a href={ws.licence.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white/90 px-3 py-0.5 text-[13px] font-semibold text-slate-900 hover:bg-white">Pay now</a>
+<a href={ws.licence.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white px-3 py-0.5 text-[13px] font-semibold text-slate-900 hover:bg-white">Pay now</a>
 </div>
 )}
-{ws.me.isAdmin && ws.licence.status === "expiring" && ws.licence.payment === "ok" && (
-            <div className="bg-brand-soft px-4 py-1.5 text-[13px] text-brand-ink md:px-6">
-              Your Zentra licence ends in {ws.licence.daysLeft} {ws.licence.daysLeft === 1 ? "day" : "days"} ({ws.licence.validUntil}). Contact your provider to renew.
+          {ws.me.isAdmin && ws.licence.status === "expiring" && ws.licence.payment === "ok" && (
+            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-amber-400 px-4 py-2 text-[13.5px] font-medium text-amber-950 md:px-6">
+              <span>Your Zentra licence ends in {ws.licence.daysLeft} {ws.licence.daysLeft === 1 ? "day" : "days"} ({ws.licence.validUntil}). Please make the payment to keep your services running.</span>
+              <a href={ws.licence.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white px-3 py-0.5 text-[13px] font-semibold text-slate-900 hover:bg-white/90">Pay now</a>
             </div>
           )}
           <main className="flex-1 px-4 py-5 md:px-6 md:py-6">{children}</main>

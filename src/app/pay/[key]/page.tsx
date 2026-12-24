@@ -1,7 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { asSystem, db, schema } from "@/db";
-import { FREQUENCIES, gatewayReady, confirmLink, priceFor, oneTimeDue, type Frequency } from "@/lib/billing";
+import { FREQUENCIES, gatewayReady, confirmLink, ownPayUrl, payUrl, priceFor, oneTimeDue, type Frequency } from "@/lib/billing";
 import { licenceState } from "@/lib/licence";
 import { PayForm } from "./PayForm";
 
@@ -34,6 +34,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   });
   if (!data) notFound();
   const { t, paid } = data;
+  // Payments are taken on the console's page now. Only someone coming back from an earlier Zentra payment stays here.
+  if (!link && payUrl(t) !== ownPayUrl(t)) redirect(payUrl(t));
   const lic = licenceState(t);
   const options = (Object.keys(FREQUENCIES) as Frequency[])
     .map((k) => ({ key: k, label: FREQUENCIES[k].label, months: FREQUENCIES[k].months, price: priceFor(t, k) ?? 0 }))

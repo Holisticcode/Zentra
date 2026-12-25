@@ -1,10 +1,10 @@
 // Holistic Console connector (same API in every Holistic app; see the console's docs/CONNECTOR.md).
 // Off (404) until CONSOLE_SECRET is set. Every call is signed by the console with that secret.
 import crypto from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { asSystem, db, schema, withTenant } from "@/db";
 import { HttpError, audit } from "@/lib/auth";
-import { resetUserPassword, revealUserPassword } from "@/lib/identity";
+import { resetUserPassword, revealUserPassword, userByEmail } from "@/lib/identity";
 import { verifyPassword } from "@/lib/password";
 import { createLicence, validateLicence } from "@/lib/provision";
 import { getLicence, listLicences } from "@/lib/platform";
@@ -170,6 +170,26 @@ export async function resetPassword(idRaw: string, mid: string) {
   const { t, m, userId } = await person(idRaw, mid), password = await resetUserPassword(userId);
   await audit(ACTOR, "Reset a password", t.id, m.email ?? m.name);
   return { username: m.email ?? "", password };
+}
+export async function setPassword(idRaw: string, mid: string, chosen: unknown) {
+  const { t, m, userId } = await person(idRaw, mid), password = String(chosen ?? "");
+  if (password.length < 8 || password.length > 72) throw new HttpError(400, "Use 8 to 72 characters.");
+  await resetUserPassword(userId, password);
+  await audit(ACTOR, "Set a password", t.id, m.email ?? m.name);
+  return { username: m.email ?? "" };
+}
+/** People sign in with their email: it changes on the sign-in and on every company it belongs to. */
+export async function setUsername(idRaw: string, mid: string, wanted: unknown) {
+  const { t, m, userId } = await person(idRaw, mid), email = s(wanted, 191).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Zentra signs people in by email. Enter an email address.");
+  const taken = await userByEmail(email);
+  if (taken && taken.id !== userId) throw new HttpError(409, "That email already has a sign-in in Zentra.");
+  await asSystem(async () => {
+    await db.update(schema.users).set({ email, sessionVersion: sql`${schema.users.sessionVersion} + 1` }).where(eq(schema.users.id, userId));
+    await db.update(schema.teamMembers).set({ email }).where(eq(schema.teamMembers.userId, userId));
+  });
+  await audit(ACTOR, "Changed a sign-in email", t.id, `${m.email ?? m.name} to ${email}`);
+  return { username: email };
 }
 /** Deletes the company and ALL its data. */
 export async function remove(idRaw: string, confirm: unknown) {

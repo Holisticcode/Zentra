@@ -39,6 +39,8 @@ async function handle(req: NextRequest, ctx: Ctx) {
       if (id && sub === "users" && !uid && method === "GET") return json(200, { users: await K.people(id) });
       if (id && sub === "users" && uid && what === "password" && method === "GET") return json(200, await K.showPassword(id, uid));
       if (id && sub === "users" && uid && what === "password" && method === "POST") return json(200, { login: await K.resetPassword(id, uid) });
+      if (id && sub === "users" && uid && what === "set-password" && method === "POST") return json(200, { login: await K.setPassword(id, uid, b.password) });
+      if (id && sub === "users" && uid && what === "username" && method === "POST") return json(200, { login: await K.setUsername(id, uid, b.username) });
       if (id && sub === "users" && uid && what === "password-check" && method === "POST") return json(200, { current: await K.checkPassword(id, uid, b.password) });
       if (id && sub === "payments" && method === "POST") return json(200, { licence: await K.pay(id, b) });
       if (id && sub === "open" && method === "POST") return json(200, { url: await K.openUrl(origin(req), id) });

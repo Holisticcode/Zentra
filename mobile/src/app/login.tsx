@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DEFAULT_SERVER } from '@/lib/api';
+import { ApiError, DEFAULT_SERVER } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Button, ErrorNote, Field, Text, tap } from '@/ui/kit';
 import { alpha, radius, useTheme } from '@/ui/theme';
@@ -17,12 +18,13 @@ export default function Login() {
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [stopped, setStopped] = useState(false);
 
   const go = async () => {
     if (!email.trim() || !password) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setStopped(false);
     try { await signIn(email, password, server); tap('success'); }
-    catch (e) { setError((e as Error).message); tap('warning'); }
+    catch (e) { setError((e as Error).message); setStopped(e instanceof ApiError && e.status === 403); tap('warning'); }
     setBusy(false);
   };
 
@@ -49,7 +51,9 @@ export default function Login() {
           <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" returnKeyType="next" placeholder="you@company.com" />
           <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={go} placeholder="Your password" />
           {!!error && <ErrorNote text={error} />}
+          {stopped && <Button label="Delete my account instead" kind="ghost" size="sm" onPress={() => router.push({ pathname: '/delete-signed-out', params: { email: email.trim() } })} />}
           <Button label="Sign in" onPress={go} busy={busy} disabled={!email.trim() || !password} />
+          <Button label="Create account" kind="secondary" onPress={() => router.push('/signup')} />
           <Pressable onPress={() => setAdvanced((a) => !a)} hitSlop={8} style={{ alignSelf: 'center' }}>
             <Text v="caption" tone="ink3">{advanced ? 'Hide server' : 'Using a different Zentra address?'}</Text>
           </Pressable>

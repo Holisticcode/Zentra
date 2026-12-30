@@ -30,9 +30,12 @@ function Navigator() {
           <Stack.Screen name="issues/[key]" options={{ ...detail, title: '' }} />
           <Stack.Screen name="todo" options={{ ...detail, title: 'To-do list' }} />
           <Stack.Screen name="companies" options={{ ...sheet, title: 'Switch company' }} />
+          <Stack.Screen name="delete-account" options={{ ...detail, title: 'Delete account' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />
+          <Stack.Screen name="signup" options={{ ...detail, title: 'Create account' }} />
+          <Stack.Screen name="delete-signed-out" options={{ ...detail, title: 'Delete account' }} />
         </Stack.Protected>
       </Stack>
     </>

@@ -45,6 +45,7 @@ oneTimeCost: numeric("one_time_cost", { precision: 12, scale: 2 }),
 oneTimeLabel: text("one_time_label"),
 oneTimePaid: boolean("one_time_paid").notNull().default(false),
   notes: text("notes"),
+  selfSignup: boolean("self_signup").notNull().default(false), // made with "Create account" in the phone app; emails not confirmed
   publicId: text("public_id").notNull().unique(),
   webhookToken: text("webhook_token").notNull().unique(),
   createdAt: ts("created_at").notNull().defaultNow(),

@@ -71,6 +71,7 @@ export default function MoreTab() {
             <Row icon="refresh" iconColor="#F59E0B" title={checking ? 'Checking…' : 'Check for updates'} onPress={checkUpdate} chevron={false} />
             <Divider inset={64} />
             <Row icon="logout" title="Sign out" danger onPress={confirmSignOut} chevron={false} />
+            {!!me.id && <><Divider inset={64} /><Row icon="trash" title="Delete account" sub="Permanently delete your account and data" danger onPress={() => router.push('/delete-account')} /></>}
           </Card>
         </Section>
 

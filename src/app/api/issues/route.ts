@@ -3,6 +3,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, inCompany, userApi } from "@/lib/auth";
 import { incomingShares } from "@/lib/issues";
+import { emailVouched } from "@/lib/identity";
 import { bridgeOn, tb, type SharedRow } from "@/lib/bridge";
 
 // Everything for the Issues page's project menu: this company's projects, projects shared with you from
@@ -15,7 +16,7 @@ export const GET = userApi(async (_req, me) => {
   }).from(P).where(eq(P.archived, false)).orderBy(asc(P.name))) : [];
   const local = me.userId ? await incomingShares(me.userId) : [];
   let remote: SharedRow[] = [], remoteError: string | null = null;
-  if (bridgeOn() && me.email) {
+  if (bridgeOn() && me.email && me.userId && (await emailVouched(me.userId))) {
     try { remote = (await tb.sharedWith(me.email)).shares; } catch (e) { remoteError = (e as Error).message; }
   }
   return NextResponse.json({

@@ -58,6 +58,8 @@ GitHub → Actions → **Phone app** → Run workflow → action **build-and-sub
 
 ## Signing in
 
+New here? **Create account** on the sign-in screen makes a person and a new, empty company on a free trial (30 days, 5 users; change with `SIGNUP_TRIAL_DAYS` and `SIGNUP_TRIAL_USERS` on the server, or turn it off with `SIGNUP_ENABLED=0`). **More → Delete account** deletes the person for good, and any company they are the only owner of.
+
 People use the same email and password as the website. The app keeps a 90-day sign-in in the phone’s secure storage (Keychain on iPhone, Keystore on Android). Signing out, or a password change, ends it. A company only ever sees its own data, and switching company in the app works the same way as on the website.
 
 The app talks to `https://zentra.holisticgroup.com.au` (set in `app.json` under `extra.server`). The sign-in screen has a “different Zentra address” link for testing against another server.

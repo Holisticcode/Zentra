@@ -23,9 +23,11 @@ export async function POST(req: NextRequest) {
     const [u] = await asSystem(() => db.select().from(schema.users).where(eq(schema.users.id, me.userId!)));
     const [{ n }] = await asSystem(() => db.select({ n: count() }).from(schema.teamMembers).where(and(eq(schema.teamMembers.userId, me.userId!), eq(schema.teamMembers.role, "owner"))));
     if (n >= MAX_PER_OWNER) throw new HttpError(400, `You already own ${n} companies, the most allowed. Ask your Zentra provider for more.`);
+    const [cur] = await asSystem(() => db.select({ selfSignup: schema.tenants.selfSignup }).from(schema.tenants).where(eq(schema.tenants.id, me.tenant.id)));
     const { tenant } = await createLicence({
       name, country: String(b.country || me.tenant.country || "Australia"), plan: me.tenant.plan, maxUsers: me.tenant.maxUsers,
       validUntil: me.tenant.validUntil, notes: `Created by ${me.name} from ${me.tenant.name}`, ownerName: me.name, ownerEmail: u.email,
+      selfSignup: cur.selfSignup, samePerson: true,
     });
     await audit(me.name, "Created company", tenant.id, `from ${me.tenant.name}`);
     return NextResponse.json({ id: tenant.id, name: tenant.name });

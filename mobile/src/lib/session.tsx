@@ -23,7 +23,10 @@ const store = {
 type Session = {
   ready: boolean; signedIn: boolean; home: Home | null; server: string;
   signIn: (email: string, password: string, server?: string) => Promise<void>;
+  signUp: (b: { name: string; company: string; email: string; password: string }) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Clears this phone after the account itself has been deleted. */
+  forget: () => Promise<void>;
   switchCompany: (id: number) => Promise<void>;
   refresh: () => Promise<void>;
   can: (perm: string, min?: number) => boolean;
@@ -35,10 +38,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [home, setHome] = useState<Home | null>(null);
 
+  const forget = useCallback(async () => {
+    apiConfig.set({ token: null }); await store.set(null); setSaved(null); setHome(null); clearAllDrafts();
+  }, []);
   const signOut = useCallback(async () => {
     if (saved) api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    apiConfig.set({ token: null }); await store.set(null); setSaved(null); setHome(null); clearAllDrafts();
-  }, [saved]);
+    await forget();
+  }, [saved, forget]);
   useEffect(() => { apiConfig.onSignedOut(() => { void signOut(); }); }, [signOut]);
 
   const refresh = useCallback(async () => { setHome(await api<Home>('/api/mobile/home')); }, []);
@@ -63,6 +69,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  const signUp = useCallback(async (b: { name: string; company: string; email: string; password: string }) => {
+    apiConfig.set({ server: DEFAULT_SERVER, token: null });
+    const r = await api<{ token: string }>('/api/auth/signup', { json: b });
+    const s = { server: DEFAULT_SERVER, token: r.token };
+    apiConfig.set(s); await store.set(s); setSaved(s);
+    await refresh();
+  }, [refresh]);
+
   const switchCompany = useCallback(async (id: number) => {
     const r = await api<{ token: string }>('/api/auth/switch', { json: { tenantId: id } });
     const s = { server: apiConfig.server, token: r.token };
@@ -71,9 +85,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<Session>(() => ({
-    ready, signedIn: !!saved, home, server: saved?.server ?? DEFAULT_SERVER, signIn, signOut, switchCompany, refresh,
+    ready, signedIn: !!saved, home, server: saved?.server ?? DEFAULT_SERVER, signIn, signUp, signOut, forget, switchCompany, refresh,
     can: (perm, min = 1) => !!home && (home.me.isOwner || (home.me.perms[perm] ?? 0) >= min),
-  }), [ready, saved, home, signIn, signOut, switchCompany, refresh]);
+  }), [ready, saved, home, signIn, signUp, signOut, forget, switchCompany, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

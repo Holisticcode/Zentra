@@ -7,6 +7,8 @@ export type CalItem = {
   taskStatus?: string; priority?: string;
 };
 export type LeadLite = { id: string; fullName: string; stage: string; phone: string | null; email: string | null; course: string | null; source: string; createdAt: string; nextFollowUp: string | null };
+/** What deleting your account would do (from /api/auth/delete). */
+export type DeletionPlan = { deletes: { id: number; name: string; people: number; leads: number }[]; leaves: { id: number; name: string }[] };
 export type Home = {
   me: { id: string | null; name: string; email: string | null; role: string; isOwner: boolean; perms: Record<string, number> };
   company: { id: number; name: string; brandColor: string; logo: string | null; country: string | null };

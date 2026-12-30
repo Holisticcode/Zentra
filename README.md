@@ -30,6 +30,8 @@ A licence's user limit counts people with sign-in switched on. Lead owners witho
 6. **Passwords** are hashed (scrypt) and never shown or sent to the browser; new ones are shown once. Changing or resetting a password, switching off sign-in, removing someone's company access, or suspending a licence signs those sessions out.
 7. **Sign-ins are platform data.** Emails and passwords live in `zentra_users`, which the restricted login can't read. A session names the person and one company; every request re-checks that the person still has sign-in in that company. Switching company re-issues the session for the new company only after checking membership and licence. An admin can reset a shared person's password only if they own every company that person belongs to.
 
+- **Self-made accounts.** "Create account" in the phone app makes a company on a free trial (`SIGNUP_ENABLED`, `SIGNUP_TRIAL_DAYS`, `SIGNUP_TRIAL_USERS`, `SIGNUP_DAILY_MAX`). Its emails aren't confirmed, so those sign-ins can't be added to other companies or reach Taskboard projects until a platform admin changes that licence's plan, users or end date.
+
 `src/db/migrations/0002_multitenant.sql` has the policies; `npm run db:migrate` refuses to finish if any company table is missing them.
 
 ## Modules

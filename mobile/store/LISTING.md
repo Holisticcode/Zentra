@@ -40,15 +40,18 @@ A month view of meetings, follow-ups and task due dates, a quick personal to-do 
 Made for teams
 Switch between the companies you work with. Each company’s information stays completely separate. Works in light and dark mode, in your company’s colours.
 
-Zentra is for teams that already use Zentra. Sign in with the email and password your administrator gave you.
+Create an account in the app to set up your own company, or sign in with the email and password your administrator gave you.
 
-## What’s new (first release)
+## What’s new (1.1.0)
 
-The new Zentra app for iPhone and Android: your day, leads, tasks and calendar, built for phones.
+Create a Zentra account in the app, and delete your account from the More tab whenever you want.
 
 ## App Review notes (Apple)
 
-Sign in with the reviewer account below. It belongs to a demo company that holds sample data only. Zentra is a business tool: accounts are created by each company’s administrator, so there is no public sign-up.
+Sign in with the reviewer account below. It belongs to a demo company that holds sample data only. Zentra is a business tool.
+
+- **Create account:** sign-in screen → Create account. Makes a new, empty company and signs you in.
+- **Delete account:** More tab → Delete account → enter the password → check what is deleted → Delete my account. It is deleted straight away. Please create a new account to test this, so the reviewer account stays usable.
 
 Reviewer sign-in: the email and password printed by `bash deploy/review-demo.sh` on the server.
 

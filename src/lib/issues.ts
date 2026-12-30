@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { asPlatform, db, schema, withTenant } from "@/db";
 import { can, type Me } from "./auth";
 import { HttpError } from "./errors";
+import { emailVouched } from "./identity";
 import { notify } from "./notify";
 
 const P = schema.projects, I = schema.issues, S = schema.issueStatuses, E = schema.issueEvents, SH = schema.issueShares, M = schema.teamMembers;
@@ -298,7 +299,7 @@ export async function listShares(projectId: string) {
 /** Who a sign-in email belongs to in Zentra (any company). */
 export async function zentraUserByEmail(email: string) {
   const [u] = await asPlatform(() => db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(sql`lower(${schema.users.email}) = ${email.toLowerCase()}`));
-  return u ?? null;
+  return u && (await emailVouched(u.id)) ? u : null;
 }
 
 export async function revokeShare(a: Access, shareId: string) {

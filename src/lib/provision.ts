@@ -10,6 +10,10 @@ export type NewLicence = {
   ownerName: string; ownerEmail: string;
   /** Starting password typed by the platform admin; generated when empty. */
   ownerPassword?: string | null;
+  /** Made by the person themselves in the phone app (or from a company that was). */
+  selfSignup?: boolean;
+  /** The owner is the signed-in person asking, so their existing sign-in is theirs to use. */
+  samePerson?: boolean;
 };
 
 /** True if this email already has a Zentra sign-in (it will be linked rather than duplicated). */
@@ -39,13 +43,13 @@ export async function createLicence(b: NewLicence, opts: { demo?: boolean } = {}
 
   const [t] = await asSystem(() => db.insert(schema.tenants).values({
     name: b.name.trim(), country: b.country || "Australia", plan: b.plan || "Starter",
-    maxUsers: b.maxUsers, validUntil: b.validUntil, notes: b.notes?.trim() || null,
+    maxUsers: b.maxUsers, validUntil: b.validUntil, notes: b.notes?.trim() || null, selfSignup: b.selfSignup ?? false,
     licenceKey: licenceKey(), publicId: randomToken(12), webhookToken: randomToken(24),
   }).returning());
 
   let password: string | null = null;
   try {
-    const login = await findOrCreateUser(email, b.ownerName.trim(), b.ownerPassword || null);
+    const login = await findOrCreateUser(email, b.ownerName.trim(), b.ownerPassword || null, { samePerson: b.samePerson });
     password = login.password;
     await withTenant(t.id, async () => {
       await seedCompanyDefaults(t.name, t.country);

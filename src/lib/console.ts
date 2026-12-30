@@ -108,7 +108,9 @@ export async function update(idRaw: string, b: D) {
       if (b.currency) prices.billingCurrency = s(b.currency, 3).toUpperCase();
     }
     const { country: _c, ...rest } = next; void _c;
-    await db.update(T).set({ ...rest, ...prices }).where(eq(T.id, t.id));
+    // Changing the plan, users or end date accepts a company that signed up by itself (see lib/identity emailVouched).
+    const accepts = next.plan !== t.plan || next.maxUsers !== t.maxUsers || next.validUntil !== t.validUntil;
+    await db.update(T).set({ ...rest, ...prices, ...(accepts ? { selfSignup: false } : {}) }).where(eq(T.id, t.id));
     if (next.name !== t.name) await withTenant(t.id, () => db.update(schema.settings).set({ companyName: next.name }).where(eq(schema.settings.tenantId, t.id)));
     const changes = (["name", "plan", "maxUsers", "validUntil", "status", "notes"] as const).filter((k) => String(next[k] ?? "") !== String(t[k] ?? ""));
     if (changes.length) await audit(ACTOR, next.status !== t.status ? (next.status === "suspended" ? "Suspended licence" : "Re-activated licence") : "Updated licence", t.id, changes.map((k) => `${k}: ${t[k] ?? "—"} → ${next[k] ?? "—"}`).join("; "));

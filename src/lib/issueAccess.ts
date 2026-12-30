@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema, withTenant } from "@/db";
 import { HttpError, can, inCompany, type Me } from "./auth";
+import { emailVouched } from "./identity";
 import { shareAccess, type Access } from "./issues";
 
 export type Target = { kind: "local"; access: Access; run: <T>(fn: () => Promise<T>) => Promise<T> } | { kind: "remote"; shareId: string; email: string };
@@ -25,6 +26,7 @@ export async function target(me: Me, key: string | null): Promise<Target> {
   }
   if (k.startsWith("r:")) {
     if (!me.email) throw new HttpError(403, "Support sessions can't open shared projects.");
+    if (!me.userId || !(await emailVouched(me.userId))) throw new HttpError(403, "Your email hasn't been confirmed yet. Contact your Zentra provider.");
     return { kind: "remote", shareId: k.slice(2), email: me.email };
   }
   throw new HttpError(400, "Pick a project.");

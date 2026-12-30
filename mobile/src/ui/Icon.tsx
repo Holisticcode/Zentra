@@ -12,7 +12,7 @@ const MAP = {
   close: ['xmark', 'close'], edit: ['pencil', 'edit'], bolt: ['bolt.fill', 'bolt'], trend: ['chart.line.uptrend.xyaxis', 'trending_up'],
   folder: ['folder.fill', 'folder'], flag: ['flag.fill', 'flag'], send: ['paperplane.fill', 'send'], warning: ['exclamationmark.triangle.fill', 'warning'],
   history: ['clock.arrow.circlepath', 'history'], web: ['safari.fill', 'language'], today: ['sun.max.fill', 'today'], alarm: ['alarm.fill', 'alarm'],
-  lock: ['lock.fill', 'lock'], personAdd: ['person.badge.plus', 'person_add'], taskAdd: ['plus.circle.fill', 'add_task'], list: ['list.bullet', 'format_list_bulleted'],
+  trash: ['trash.fill', 'delete'], lock: ['lock.fill', 'lock'], personAdd: ['person.badge.plus', 'person_add'], taskAdd: ['plus.circle.fill', 'add_task'], list: ['list.bullet', 'format_list_bulleted'],
   refresh: ['arrow.clockwise', 'refresh'], event: ['calendar.badge.clock', 'event'], note: ['note.text', 'edit'], done: ['checkmark', 'check'],
   open: ['arrow.up.right.square', 'open_in_new'], dot: ['circle.fill', 'circle'], dashboard: ['square.grid.2x2.fill', 'dashboard'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
